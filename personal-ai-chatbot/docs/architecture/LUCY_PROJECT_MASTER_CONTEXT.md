@@ -1,6 +1,6 @@
 # Lucy Personal AI — Master Project Context
 
-**Snapshot:** 2026-11-25
+**Snapshot:** 2026-11-27
 **Purpose:** Durable handoff for future AI sessions.
 **Authority:** Explicit owner decisions govern acceptance and architecture. Current source governs current implementation. Prior reports provide historical evidence only.
 **Evidence limits:** Complete old chat transcripts and every historical test log were not available for independent reconstruction. No claim of 100% historical completeness.
@@ -80,16 +80,7 @@ Implementation reported: durable proactive state/outbox, counter idempotency, at
 
 R13–R14E history: R13 added handler tracking after socket-close timeout was shown not to stop async handlers. R14A requested authoritative evidence. R14B fixed thenable tracking and wait-failure handling. R14C found unsafe null exception formatting. R14D corrected arbitrary thrown-value formatting. R14E was reported as final evidence run.
 
-**Historical R14E test result:**
-
-```text
-tests 96
-pass 96
-fail 0
-NODE_EXIT_CODE=0
-```
-
-Not executed during this document reconciliation.
+**Historical R14E test claim:** A 96-test result is traceable only to project context and is UNVERIFIED from docs/; no standalone R14A–R14E files exist under docs/. Not executed during this document reconciliation.
 
 **Multi-process evidence:** `docs/lucy-development/PROACTIVE_RELIABILITY_R10_VERIFICATION.md` and `backend/test/r10ConcurrencyVerification.test.js` describe forked child processes, barriers, and a physical SQLite file. Reported R10 tests cover OS-level migration concurrency and counter atomicity. Not rerun here.
 
@@ -98,7 +89,7 @@ Revision reconciliation:
 - R9 describes earlier limits of mock/two-connection tests; R10 later adds OS-process tests.
 - R11's server-close callback was not sufficient proof of handler Promise settlement; R12 demonstrated the gap and R13 added handler tracking.
 - R13 and R14 docs contain revision-specific counts. R14 doc reports 91; later R14 amendments/reporting give 96. These are historical milestones, not additive.
-- R14A–R14E amendments were supplied in conversation context; no standalone R14A–R14E files were found under inspected `docs/`.
+- No standalone R14A–R14E files exist under docs/; 96-test claim is traceable only to project context and UNVERIFIED from docs/.
 
 Phase 0 deferred: TTS authentication; Osu allowed-root/path validation; distributed rate limiting; durable web notification; backup/restore; provider delivery reconciliation.
 
@@ -169,14 +160,14 @@ Integrity requirements:
 - Lifecycle (`active`, `disputed`, `deleted`) is separate from verification (`unverified`, `user_confirmed`, `externally_verified`).
 - Provenance, factual validity, retention, deletion request, logical lifecycle, authorization, and physical erasure are distinct.
 - `deletion_requested_at` records request/pending state; `status='deleted'` iff `deleted_at IS NOT NULL` describes logical lifecycle only. Neither field authorizes deletion/propagation or proves physical erasure.
-- D-14 privacy-deletion exception and scope remain `PROPOSED — PENDING OWNER ACCEPTANCE`. Ordinary retention policy approval does not authorize mutating canonical historical `memory_versions`. An exception strictly requires explicit owner acceptance of D-14 or a direct amendment to accepted R4.4 invariants. Backup/media erasure and physical sanitization remain deferred or require verification.
+- D-14 privacy-deletion exception and scope remain proposed and not accepted. OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 baseline diagnosis and core non-deletion schema work; revisit before any WP1 deletion/sanitization tasks. Ordinary retention policy approval does not authorize mutating canonical historical `memory_versions`. Ordinary retention policy approval does not authorize mutating canonical historical `memory_versions`. An exception strictly requires explicit owner acceptance of D-14 or a direct amendment to accepted R4.4 invariants. Backup/media erasure and physical sanitization remain deferred or require verification.
 - Migration authority is explicit per phase; parity, rollback, and no-silent-divergence are required.
 
 Deferred: append-only validity-correction events; FTS5 support/retrieval strategy; backup/restore; historical evidence deletion; migration checkpoint tooling; goal-memory integration. No additional schema decisions are inferred here.
 
 ## 10. Phase 1 — Step 5: Cognitive Pipeline & Runtime
 
-**Status: OWNER ACCEPTED — R6.** Project owner explicitly approved Phase 1 Step 5 on 2026-11-16. Step 6 Cycle 19 revision is drafted and PENDING INDEPENDENT REVIEW; it remains NOT YET OWNER-ACCEPTED. Implementation remains NOT STARTED.
+**Status: OWNER ACCEPTED — R6.** Project owner explicitly approved Phase 1 Step 5 on 2026-11-16. Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE; Gate B OWNER ACCEPTED (2026-11-30) for WP0 (Baseline & Diagnosis) only. WP1+ awaits WP0 findings review and sign-off.
 
 R6 separates paths:
 
@@ -235,7 +226,8 @@ These are distinct from reminder occurrence, cognitive operation, goal, and acti
 - Owner-aware composite keys/FKs link message → target → dispatch → attempt.
 - Dispatch lifecycle: `queued`, `sending`, `retry_wait`, `accepted`, `failed`, `unknown`, `cancelled`.
 - Delivery attempt result: `accepted`, `confirmed_failure`, `unknown`.
-- Step 6 proposed outcome model separates Attempt Result, Attempt Evidence, Effective External Outcome (`not_started`, `accepted`, `confirmed_failure`, `unknown`), and Effective Target Delivery State (`pending`, `accepted`, `failed`, `unknown`, `suppressed`, `cancelled`, `not_deliverable`). `not_started` describes the factual absence of committed invocation permits AND actual adapter/transport/network/provider effects under proposition-specific evidence evaluation (strictly requiring no permit ever committed and no adapter invocation, transport handoff, actual transmission, network activity, or provider response). A missing marker with adapter, transport, or provider evidence is a protocol-integrity anomaly that defaults to `unknown` (fails closed) and preserves immutable audit evidence. Re-authorization following an anomaly requires protocol-integrity containment under explicit owner policy and strictly follows two canonical branches: (1) Branch A (non-execution), requiring permit `NONE`/`RESOLVED`, external outcome `confirmed_failure` covering all potential submissions across all paths, and all guards; or (2) Branch B (verified idempotent replay), requiring Replay Overlap Safety for the exact same logical operation and stable provider key (deduplication contract covering all concurrent, delayed, paused/resumed, and late-arriving requests across the entire overlap window), while old permits remain factually `POSSIBLY_EXERCISABLE` and external outcome remains `unknown` (replay is duplicate-safe, not proof of prior non-execution). Authorization-path safety is a deterministic derived predicate separating pre-marker path (`OPEN`, `CLOSED`, `UNCERTAIN` where `CLOSED` includes never-claimed dispatches and unclaimed `retry_wait`, allowing fresh claim creation under normal policy without conflating old-path status with authorization grants) from committed permit exercise (`NONE`, `POSSIBLY_EXERCISABLE`, `RESOLVED` where `RESOLVED` reflects process termination/boundary, not external effect). Fencing an old claim generation revokes database write authority but cannot revoke an already-committed permit from a paused process. Ambiguous marker/fencing transactions require serialized recovery under `BEGIN IMMEDIATE`. Pre-marker active claims keep targets `pending` without falsely proving authorization paths closed to replacements; confirmed marker-absent `UNCERTAIN` states remain in recovery hold `pending` even after deadline expiry without authorizing new work. Generational fencing is mandatory before re-authorization or takeover. These are design requirements only; details are in `docs/architecture/LUCY_FINAL_SPECIFICATION.md` Sections 8.1–8.3.2.
+- Step 6 proposed delivery model separates Attempt Result, Attempt Evidence, Effective External Outcome (`not_started`, `accepted`, `confirmed_failure`, `unknown`), and Effective Target Delivery State (`pending`, `accepted`, `failed`, `unknown`, `suppressed`, `cancelled`, `not_deliverable`). Group-level `no_authorized_invocation_for_group(group_id)` is an evidence predicate; target-level `not_started` strictly requires all groups to satisfy it and all target-wide conditions to hold. Protocol anomalies preserve audit records and evaluate external effect independently from protocol-integrity containment.
+- Re-authorization is strictly operation-group-scoped under two mutually exclusive safe branches: Branch A (proven non-execution retry) and Branch B (duplicate-safe replay under unresolved external effects). All common policy guards (retryability, permanent rejection correction, Retry-After, backoff/jitter, deadline, cancellation, permissions/configuration, all budgets, fencing, and group policy) apply to both branches. Branch B supports ambiguous outcomes without requiring an unavailable provider failure response, requires prior attempts to be non-active (terminal, timed out, or abandoned; proposed owner decision required), and keeps target outcome `unknown`. Prior-generation fencing (`prior_generation_pre_marker_path == CLOSED`) is separated from current active claim state (`current_claim_pre_marker_path == OPEN`), with deterministic `current_claim == NONE` handling when no active claim exists. Committed permit exercise transitions to `RESOLVED` strictly upon verified proof per the normative standard in `docs/architecture/LUCY_FINAL_SPECIFICATION.md` Section 8.1; provider response or lease expiry alone does not establish `RESOLVED`. Under OWNER-SELECTED DESIGN CHOICE (2026-11-27 and 2026-11-28, chat decisions; implementation verification required), Option A uses durable tri-state adapter latch in SQLite (`armed → invoked` or `armed → voided`) committed atomically with the start marker, providing proof (b) for permit `RESOLVED` within same-process workers. WP4 implements and verifies it as prerequisite; WP5 reuses it for general actions. Until WP4 verifies it, fail-closed fallback keeps permit `POSSIBLY_EXERCISABLE`, target `unknown`, and Branch A unavailable. See Section 8.1 and WP4 acceptance criteria. Budgets maintain separate ownership: provider attempts per group, transport retransmissions per parent attempt, and operational recovery per dispatch. Target delivery state `pending` is a projection, never an execution authorization; initial work requires valid initial-work progress, while retry work requires Branch A authorization. Recovery hold prevents replacement claims while pre-marker uncertainty exists. Detailed normative algorithm, predicates, and pseudocode: see `docs/architecture/LUCY_FINAL_SPECIFICATION.md` Section 8.1; proposed design only.
 - Message aggregate consumes only normalized Effective Target Delivery State. A confirmed failed attempt with safe retry active remains target `pending`; acceptance in one verified replay group cannot hide an unresolved independent group.
 - HTTP/SDK automatic retries are not assumed; Cycle 14 design requires one finite global retransmission budget per backend attempt, durable atomic reservations, and verified idempotency through possible late-arrival windows. Provider key retention/cancellation capabilities remain unknown; no exactly-once or exact physical transmission count guarantee.
 - Delivery reconciliation: `not_required`, `pending`, `resolved_accepted`, `resolved_failed`, `unresolved`.
@@ -247,7 +239,7 @@ These are distinct from reminder occurrence, cognitive operation, goal, and acti
 
 Outbox/message state is delivery authority. Chat history and in-app notifications are projections reconciled by stable message ID. Current in-app notifications are process-memory only, per prior source audit.
 
-Reminder occurrence states: `scheduled`, `due`, `handoff_pending`, `handed_off`, `cancelled`, `handoff_failed`. One-time identity derives from reminder ID; recurring identity uses deterministic scheduled occurrence key. `handed_off` means durable outbox intent exists, not provider acceptance or user acknowledgement. Outbox owns delivery retry afterward.
+Reminder occurrence states: `scheduled`, `due`, `handed_off`, `cancelled`, `handoff_failed`; `handoff_pending` is transient-in-transaction only. Scheduler persists `scheduled -> due` before handoff transaction. One-time identity derives from reminder ID; recurring identity uses deterministic scheduled occurrence key. `handed_off` means durable outbox intent exists, not provider acceptance or user acknowledgement. Outbox owns delivery retry afterward.
 
 Current source limitation, from inspected historical audit: `backend/src/services/reminder/reminderService.js` removes due reminders before asynchronous dispatch; delivery failure may lose a reminder. Durable handoff is proposed, not implemented.
 
@@ -274,7 +266,7 @@ Owner reported an unresolved automatic messaging problem. Exact symptom/reproduc
 - No private chain-of-thought persistence by default.
 - No Step 6 or implementation without explicit owner approval.
 
-### Step 6 Cycle 19 status (2026-11-25)
+### Step 6 Cycle 19 status (2026-11-27)
 
 `docs/architecture/LUCY_FINAL_SPECIFICATION.md` contains Cycle 19 draft resolutions:
 - Normative scope clarification: Section 1.3 explicitly distinguishes internal normative blueprint consistency from owner acceptance of D-12–D-15 and Phase 2 implementation authorization.
@@ -288,9 +280,9 @@ Owner reported an unresolved automatic messaging problem. Exact symptom/reproduc
 - Review traceability in Section 15.1 retains historical Cycle 14–18 dispositions and marks Cycle 19 findings (C19-IR-P1-01 through C19-IR-P2-03) as `ADDRESSED IN CYCLE 19 DRAFT — PENDING INDEPENDENT REVIEW`. Section 4.6 relabeled as historical snapshot.
 - Append-only memory invariants preserved: ordinary retention policy approval cannot bypass R4.4 append-only history or D-14 owner acceptance.
 
-Status: **PHASE 1 STEP 6 — REVISION DRAFTED — PENDING INDEPENDENT REVIEW**. This is not review approval or owner acceptance.
+Status: **OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report**. Gate A COMPLETE (2026-11-29); Gate B OWNER ACCEPTED (2026-11-30) — Phase 2 authorized strictly for WP0 (Baseline & Diagnosis); WP1+ awaits WP0 findings review and sign-off.
 
-Remaining verification limits: Telegram/Discord provider idempotency/key retention through late arrival, `Retry-After`, downstream status, cancellation/lookup, actual HTTP/SDK/transport hidden retry behavior; selected SQLite reservation and sanitization behavior; backup restore filtering. No maximum network delay or physical-erasure guarantee is assumed. WP4 checklist requires future verification. D-01–D-11 remain owner accepted; D-12–D-15 remain `PROPOSED — PENDING OWNER ACCEPTANCE`. D-14 is not accepted. Step 5 R6 remains owner accepted. Phase 2 remains **NOT STARTED — NO IMPLEMENTATION AUTHORIZATION**. No source changes or tests were part of Cycle 19.
+Remaining verification limits: Telegram/Discord provider idempotency/key retention through late arrival, `Retry-After`, downstream status, cancellation/lookup, actual HTTP/SDK/transport hidden retry behavior; selected SQLite reservation and sanitization behavior; backup restore filtering. OWNER-SELECTED DESIGN CHOICE (2026-11-28, chat decision, owner delegated to reviewer recommendation) — adapter latch is built and verified in WP4; WP5 reuses it. No maximum network delay or physical-erasure guarantee is assumed. D-01–D-11 remain owner accepted; D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation); D-14 remains OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 baseline diagnosis and core non-deletion schema work; revisit before any WP1 privacy-deletion/sanitization tasks. Step 5 R6 remains owner accepted. Step 6 acceptance and Gate A are complete. Gate B authorizes WP0 only; WP1+ remains unauthorized pending WP0 findings review and sign-off. No source changes or tests were part of Cycle 19.
 
 ## 12. Implementation Versus Design Ledger
 
@@ -308,7 +300,7 @@ Remaining verification limits: Telegram/Discord provider idempotency/key retenti
 | Logical message/target/attempt runtime model | PROPOSED; OWNER ACCEPTED as Step 5 R6 design | Not implemented by design approval |
 | Durable reminder handoff | PROPOSED; NOT STARTED | Current remove-before-dispatch behavior remains a limitation |
 | Cognitive evaluation/trace subsystem | PROPOSED; NOT STARTED | No structured subsystem established |
-| R14E regression result | HISTORICAL TEST RESULT | 96 pass, 0 fail, exit 0; no current execution here |
+| R14A–R14E files / regression result | No standalone amendment files found under docs/; 96-test claim traceable only to project context and UNVERIFIED from docs/ | No current execution here |
 
 ## 13. Owner Acceptance Matrix
 
@@ -320,19 +312,21 @@ Remaining verification limits: Telegram/Discord provider idempotency/key retenti
 | Phase 1 — Step 3 | OWNER ACCEPTED |
 | Phase 1 — Step 4 R1–R4.4 | OWNER ACCEPTED |
 | Phase 1 — Step 5 R6 | OWNER ACCEPTED — R6 |
-| Phase 1 — Step 6 | REVISION DRAFTED — PENDING INDEPENDENT REVIEW — NOT YET OWNER-ACCEPTED |
-| Phase 2 — Implementation | NOT STARTED |
+| Phase 1 — Step 6 | OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report |
+| Gate B | OWNER ACCEPTED (2026-11-30) — Phase 2 authorized strictly for WP0 (Baseline & Diagnosis) |
+| Phase 2 — Implementation | WP0 AUTHORIZED ONLY; WP1+ NOT AUTHORIZED pending WP0 findings review and sign-off |
 
 These are owner statuses supplied in the project task context. This document does not grant or infer acceptance.
 
 ## 14. Known Unresolved Problems
 
-1. Automatic messaging issue: symptom/reproduction unknown; not claimed solved.
-2. Reminder scheduler removes due reminders before async dispatch; failure may lose reminder.
-3. Proactive history is currently appended before channel acceptance in inspected source; target design calls for delivery-aware projection and reconciliation.
-4. In-app notification persistence is process-local and not restart-durable in current source as reported/previously inspected.
-5. External delivery ambiguity remains; no exactly-once guarantee.
-6. Current source has no complete semantic retrieval, cognitive state, general goal lifecycle, approval workflow, reflection engine, or cognitive evaluation subsystem.
+1. Automatic messaging defect — ROOT CAUSE UNKNOWN; symptom/reproduction unknown; not claimed solved.
+2. Historical reports; source UNVERIFIED: implementation overview reports HTTP 429/5xx and network errors may retry, 60-second lease permits retry after worker loss, described as bounded at-least-once; R7 §8 reports timeout/SIGKILL retry. Automatic retry on ambiguous effects may deviate from D-09; WP0 must test as hypothesis, WP4 acceptance replaces ambiguous retries with Branch A/B rules.
+3. Reminder scheduler removes due reminders before async dispatch; failure may lose reminder.
+4. Proactive history is currently appended before channel acceptance in inspected source; target design calls for delivery-aware projection and reconciliation.
+5. In-app notification persistence is process-local and not restart-durable in current source as reported/previously inspected.
+6. External delivery ambiguity remains; no exactly-once guarantee.
+7. Current source has no complete semantic retrieval, cognitive state, general goal lifecycle, approval workflow, reflection engine, or cognitive evaluation subsystem.
 
 ## 15. Deferred Technical Debt
 
@@ -347,7 +341,7 @@ These are owner statuses supplied in the project task context. This document doe
 - Provider-specific delivery idempotency/reconciliation.
 - Runtime lock implementation.
 - Migration checkpoint tooling.
-- Step 6 independent review and owner acceptance; current Cycle 19 status and blockers are recorded above and in `docs/architecture/LUCY_FINAL_SPECIFICATION.md` Sections 15–16.
+- Step 6 acceptance is recorded (2026-11-29). Gate B is OWNER ACCEPTED (2026-11-30) for WP0 only; D-14 remains OWNER DEFERRED and must be revisited before WP1 deletion/sanitization tasks. See `docs/architecture/LUCY_FINAL_SPECIFICATION.md` Sections 15–16.
 
 Do not silently expand scope or treat deferred work as resolved.
 
@@ -356,13 +350,35 @@ Do not silently expand scope or treat deferred work as resolved.
 - Phase 0 Task 01B: OWNER ACCEPTED.
 - Phase 1 Steps 1–4: OWNER ACCEPTED.
 - Phase 1 Step 5 R6: OWNER ACCEPTED — R6 (approved 2026-11-16).
-- Step 6 final specification: REVISION DRAFTED — PENDING INDEPENDENT REVIEW — NOT YET OWNER-ACCEPTED.
-- Phase 2 implementation: NOT STARTED.
-- Latest supplied regression result: historical 96 pass, 0 fail, exit 0. No current test run is asserted.
+- Step 6 final specification: OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report.
+- Owner dispositions: D-12, D-13, D-15 OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation); D-14 OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 baseline diagnosis and core non-deletion schema work; owner review required before any WP1 privacy-deletion or sanitization scope.
+- Gate A: COMPLETE (2026-11-29). Gate B: OWNER ACCEPTED (2026-11-30) — Phase 2 authorized strictly for WP0 (Baseline & Diagnosis).
+- Phase 2: AUTHORIZED — WP0 only. Do not begin WP1+ implementation until WP0 findings are reviewed and signed off.
+- Historical 96-test claim is traceable only to project context and UNVERIFIED from docs/; no current test run is asserted.
 
 ## 17. Next Authorized Task
 
-Step 5 R6 is owner accepted. Step 6 Cycle 19 revision is drafted, pending independent review, and remains NOT YET OWNER-ACCEPTED. Phase 2 implementation remains NOT STARTED and requires separate owner authorization.
+### Owner statement (verbatim)
+
+"On 2026-11-29 the owner accepted Phase 1 Step 6 (Final Technical Specification), following the reviewer verdict PASS — READY FOR OWNER ACCEPTANCE, applied to the text with the baseline SHA-256 values above. This acceptance does not authorize WP0 or any Phase 2 work. D-14 remains OWNER DEFERRED."
+
+(Baseline SHA-256 values referenced above: see the Revision Report, section "Verified baseline before acceptance recording".)
+
+**Owner decision record (2026-11-28; chat decision; owner delegated 100% to reviewer recommendations):** Guard B5, memory lifecycle attribute location (`memory_records`), D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). D-14 remains OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 deletion/sanitization tasks. Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision); Gate A COMPLETE (2026-11-29). Gate B OWNER ACCEPTED (2026-11-30) for WP0 only; WP1+ waits for WP0 findings review and sign-off.
+
+OWNER-SELECTED DESIGN CHOICE (2026-11-28, chat decision, owner delegated to reviewer recommendation): Option A adapter latch is built and verified in WP4 as prerequisite; WP5 reuses it for general actions. If deployed-runtime evidence does not establish the boundary, permit stays `POSSIBLY_EXERCISABLE`, target `unknown`, Branch A unavailable. Step 5 R6 is owner accepted. Step 6 Cycle 19 revision is OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report. Gate A COMPLETE (2026-11-29); Gate B OWNER ACCEPTED (2026-11-30) for WP0 only. D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation); D-14 OWNER DEFERRED (confirmed 2026-11-30), non-blocking for WP0 and core non-deletion schema work; revisit before WP1 deletion/sanitization. WP1+ waits for WP0 findings review and sign-off.
+
+### Current owner authorization (2026-11-30)
+
+**Gate B: OWNER ACCEPTED (2026-11-30) — Phase 2 authorized for WP0 (Baseline & Diagnosis) only.** WP1+ implementation is not authorized until WP0 findings are reviewed and signed off.
+
+**Decision D-14: OWNER DEFERRED (confirmed 2026-11-30 — non-blocking for WP0; required before WP1 deletion/sanitization scope).** This deferral does not block WP0 baseline diagnosis or core non-deletion schema work. Revisit D-14 before any privacy-deletion or sanitization tasks in WP1. No deletion/sanitization implementation is authorized by this status.
+
+### Reviewer-supplied text
+
+Independent review (reviewer: Claude, not the authoring agent), 2026-11-28: CONDITIONAL PASS — no P1 or P2 open in the reviewed scope. Reviewed: Specification §1–§18 normative sections (§15.1 G–I by search only), Revision Report, docs/README.md, audit report. Historical reports (Cycle 17–18, R7–R14) were checked by search only. Source code was not verified. This is not owner acceptance of Step 6 and not Phase 2 authorization.
+
+Reviewer update (reviewer: Claude, not the authoring agent), 2026-11-29: after verifying the text with the baseline SHA-256 values recorded in the Revision Report, the reviewer verdict is PASS — READY FOR OWNER ACCEPTANCE. Scope limits are unchanged: historical reports (Cycle 17–18, R7–R14) were checked by search only and source code was not verified. This is not owner acceptance of Step 6 and not Phase 2 authorization.
 
 ## 18. Future AI Session Handoff
 
@@ -437,5 +453,17 @@ Authority key:
 | Step | Document title | Exact path | Revision | Authority status |
 |---|---|---|---|---|
 | Step 5 R1–R6 | Standalone cognitive pipeline/runtime document | — | R6 latest design supplied in conversation | No separate authoritative file found under inspected `docs/`; R6 independently reviewed and OWNER ACCEPTED on 2026-11-16 |
+
+### Phase 1 — Step 6 & Project Governance Records
+
+| Step / Scope | Document title | Exact path | Revision | Authority status |
+|---|---|---|---|---|
+| Step 6 Blueprint | Lucy Personal AI — Phase 1 / Step 6: Final Technical Specification | `docs/architecture/LUCY_FINAL_SPECIFICATION.md` | Cycle 19 | Primary normative blueprint; OWNER ACCEPTED (2026-11-29, chat decision) |
+| Step 6 Context | Lucy Personal AI — Master Project Context | `docs/architecture/LUCY_PROJECT_MASTER_CONTEXT.md` | Cycle 19 | Authoritative durable handoff summary; references Final Specification for normative rules |
+| Step 6 Review (C17) | Lucy Personal AI — Step 6 Cycle 17 Revision Report | `docs/architecture/LUCY_STEP6_CYCLE17_REVISION_REPORT.md` | Cycle 17 | Historical review and remediation report; retained for traceability |
+| Step 6 Review (C18) | Lucy Personal AI — Step 6 Cycle 18 Revision Report | `docs/architecture/LUCY_STEP6_CYCLE18_REVISION_REPORT.md` | Cycle 18 | Historical review and remediation report; retained for traceability |
+| Step 6 Review (C19) | Lucy Personal AI — Step 6 Cycle 19 Revision Report | `docs/architecture/LUCY_STEP6_CYCLE19_REVISION_REPORT.md` | Cycle 19 | Active authoring-agent report recording remediations and 54-scenario delivery walkthrough; Step 6 OWNER ACCEPTED (2026-11-29, chat decision) |
+| Project Index | Lucy Personal AI — Documentation Directory Index & Navigation Guide | `docs/README.md` | Initial | Supporting navigation index and authority hierarchy guide |
+| Documentation Audit | Lucy Personal AI — Comprehensive Documentation Audit & Cleanup Report | `docs/DOCUMENTATION_AUDIT_AND_CLEANUP_REPORT.md` | Initial | Supporting repository-wide audit, command verification, and inventory record |
 
 No document is promoted to owner-accepted authority solely because its filename says “FINAL.” Later amendments supersede earlier versions only where they explicitly change them.

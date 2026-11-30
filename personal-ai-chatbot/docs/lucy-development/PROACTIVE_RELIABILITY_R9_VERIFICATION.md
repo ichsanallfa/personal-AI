@@ -1,3 +1,5 @@
+> **HISTORICAL RECORD** — not the current specification. Current normative source: [LUCY_FINAL_SPECIFICATION.md](../architecture/LUCY_FINAL_SPECIFICATION.md). Superseded by [PROACTIVE_RELIABILITY_R10_VERIFICATION.md](PROACTIVE_RELIABILITY_R10_VERIFICATION.md) for OS-level concurrency tests. Retained for traceability.
+
 # PROACTIVE RELIABILITY — R9 CONCURRENCY & SHUTDOWN VERIFICATION
 
 **Mode**: STRICT READ-ONLY AUDIT  

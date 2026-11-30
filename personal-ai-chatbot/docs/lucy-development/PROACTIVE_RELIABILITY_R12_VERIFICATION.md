@@ -1,3 +1,5 @@
+> **HISTORICAL RECORD** — not the current specification. Current normative source: [LUCY_FINAL_SPECIFICATION.md](../architecture/LUCY_FINAL_SPECIFICATION.md). Superseded by [PROACTIVE_RELIABILITY_R13_FINAL.md](PROACTIVE_RELIABILITY_R13_FINAL.md) for handler tracking implementation. Retained for traceability.
+
 # PROACTIVE RELIABILITY — R12 SHUTDOWN TIMEOUT AUDIT
 
 **Date**: 2026-11-16  

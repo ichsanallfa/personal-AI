@@ -1,3 +1,5 @@
+> **HISTORICAL RECORD** — not the current specification. Current normative source: [LUCY_FINAL_SPECIFICATION.md](../architecture/LUCY_FINAL_SPECIFICATION.md). Retained for traceability.
+
 # PROACTIVE RELIABILITY — R10 FINAL CONCURRENCY & SHUTDOWN VERIFICATION
 
 **Date**: 2026-11-16  

@@ -1,3 +1,5 @@
+> **BASELINE SNAPSHOT — HISTORICAL:** Startup-seeding data-loss and core-facts-missing-from-prompt findings were remediated in Task 01B-1/01B-2 per owner-accepted status; current source governs.
+
 # Lucy Existing Architecture Audit
 
 **Audit scope:** static inspection of current source, manifests, documentation, configuration examples, and tests. No source changes, tests, runtime, `.env`, database contents, or secret values inspected. Findings describe code paths, not measured runtime outcomes. “Not found” means absent from inspected code; it is not proof about external/manual processes.

@@ -1,3 +1,5 @@
+> **HISTORICAL RECORD** — not the current specification. Current normative source: [LUCY_FINAL_SPECIFICATION.md](../architecture/LUCY_FINAL_SPECIFICATION.md). Retained for traceability.
+
 # PROACTIVE RELIABILITY — R7 FINAL HARDENING REPORT (TASK 01B-3B)
 
 ## 1. Root Cause

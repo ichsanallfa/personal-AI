@@ -1,3 +1,5 @@
+> **HISTORICAL RECORD** — not the current specification. Current normative source: [LUCY_FINAL_SPECIFICATION.md](../architecture/LUCY_FINAL_SPECIFICATION.md). Superseded by final R14A–R14E amendments context. Retained for traceability.
+
 # Proactive Reliability — R14 Read-Only Verification
 
 ## Scope

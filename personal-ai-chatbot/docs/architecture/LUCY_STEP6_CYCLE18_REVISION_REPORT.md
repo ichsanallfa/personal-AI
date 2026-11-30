@@ -1,3 +1,5 @@
+> **HISTORICAL RECORD** — not the current specification. Current normative source: [LUCY_FINAL_SPECIFICATION.md](LUCY_FINAL_SPECIFICATION.md). Retained for traceability.
+
 # Lucy Personal AI — Step 6 Cycle 18 Revision Report
 
 **Revision date:** 2026-11-23

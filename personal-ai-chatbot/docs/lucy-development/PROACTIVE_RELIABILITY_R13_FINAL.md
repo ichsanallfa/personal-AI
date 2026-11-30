@@ -1,3 +1,5 @@
+> **HISTORICAL RECORD** — not the current specification. Current normative source: [LUCY_FINAL_SPECIFICATION.md](../architecture/LUCY_FINAL_SPECIFICATION.md). Superseded by [PROACTIVE_RELIABILITY_R14_VERIFICATION.md](PROACTIVE_RELIABILITY_R14_VERIFICATION.md) and R14A–R14E amendments. Retained for traceability.
+
 # Proactive Reliability — R13 Final Report
 
 ## Round Context
