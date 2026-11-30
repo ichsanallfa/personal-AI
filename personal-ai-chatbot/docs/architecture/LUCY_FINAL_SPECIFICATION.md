@@ -3,7 +3,7 @@
 **Revision date:** 2026-11-27 (Cycle 19)
 **Mode:** Final design consolidation; no implementation authorization
 **Authority:** Owner-accepted Phases 0 and Steps 1–5; current code determines implementation; this specification determines proposed Phase 2 blueprint only after owner acceptance.
-**Current status:** OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report. Gate B OWNER ACCEPTED (2026-11-30): Phase 2 authorized strictly for WP0 (Baseline & Diagnosis); WP1+ awaits WP0 findings review and sign-off. D-14 OWNER DEFERRED (confirmed 2026-11-30): non-blocking for WP0 and core non-deletion schema work; revisit before WP1 deletion/sanitization tasks.
+**Current status (2026-11-30):** WP0 COMPLETED. WP1 COMPLETED — OWNER AUTHORIZED; Alternative B; no denormalized text snapshot. WP2–WP6 NOT AUTHORIZED. D-14 OWNER DEFERRED; no deletion/sanitization behavior implemented. See current governance status in §15–16; older references below remain historical blueprint/revision snapshots.
 
 ## 1. Authority, Status, and Evidence Rules
 
@@ -87,9 +87,12 @@ Backend owns identity, policy, context, memory, authoritative state, validation,
 | Phase 1 — Step 4 R1–R4.4 | OWNER ACCEPTED |
 | Phase 1 — Step 5 R6 | OWNER ACCEPTED (2026-11-16) |
 | Phase 1 — Step 6 | OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report |
-| Gate B | OWNER ACCEPTED (2026-11-30) — Phase 2 authorized strictly for WP0 (Baseline & Diagnosis); WP1+ waits for WP0 findings review and sign-off |
-| Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30 — non-blocking for WP0; required before WP1 deletion/sanitization scope) |
-| Phase 2 — Implementation | WP0 AUTHORIZED ONLY; WP1+ NOT AUTHORIZED pending WP0 findings review and sign-off |
+| WP0 | COMPLETED (2026-11-30) — 133/133 backend tests; frontend lint/build passed; D-09 ambiguous retry, reminder-loss, and premature history projection recorded |
+| WP1 | COMPLETED — OWNER AUTHORIZED; Alternative B; no denormalized snapshot; five structures, migration, repository/parity verified (2026-11-30) |
+| WP2–WP6 | NOT AUTHORIZED |
+| Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
+| Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — deletion/sanitization prohibited absent further owner disposition |
+| Phase 2 — Implementation | WP1 only; WP2–WP6 NOT AUTHORIZED |
 
 R14A–R14E files do not exist in docs/.  The claim that R14E reported 96 tests passed, 0 failed, `NODE_EXIT_CODE=0` is traceable only to project context and is UNVERIFIED from docs/; it was not re-run for Step 6.
 
@@ -1700,7 +1703,9 @@ Goal Manager owns goal lifecycle; reminder is not a goal. Decision Engine owns a
 
 ### 9.1 Memory & Database Design R4.4 Specification
 
-The target memory subsystem transitions from unstructured key-value JSON documents to a normalized, owner-scoped relational model in SQLite. This consolidates accepted Step 4 R4.4 invariants while labeling unaccepted schema details as proposals; no schema or migration is implemented.
+WP1 implementation status: **COMPLETED — OWNER AUTHORIZED (2026-11-30), Alternative B; no denormalized text snapshot.** See `backend/src/services/memory/memoryRepository.js` and its tests for implementation evidence.
+
+The target memory subsystem transitions from unstructured key-value JSON documents to a normalized, owner-scoped relational model in SQLite. This consolidates accepted Step 4 R4.4 invariants while labeling unaccepted schema details as proposals. WP1 migration and repository implementation are recorded as completed above; D-14 deletion/sanitization remains unimplemented.
 
 #### 9.1.1 Five core structures and conceptual responsibilities
 
@@ -1804,7 +1809,7 @@ Evidence/source integrity requirements: every `memory_evidence` row references e
 
 To transition from legacy JSON document storage (`documents` table) to the normalized schema safely:
 
-1. **Stage 1 (Normalized copy):** Define a consistent initial snapshot boundary. Copy legacy `documents` state into normalized tables while legacy storage remains the sole authority. Detect post-snapshot changes using reliable change capture only if verified in current storage; no such sequence is assumed available.
+1. **Stage 1 (Normalized copy):** Define a consistent initial snapshot boundary. Copy legacy `documents` state into normalized tables while legacy storage remains the sole authority. Detect post-snapshot changes using reliable change capture only if verified in current storage; no such sequence is assumed available. WP1 implements idempotent per-owner catch-up on initialization and memory access, with legacy document remaining read authority before later cutover.
 2. **Stage 2 (Catch-up and parity):** Catch up every legacy write after snapshot using a verified monotonic change sequence/high-water mark and replay through final high-water mark; alternatively, if reliable tracking is unavailable, quiesce/serialize legacy writes, perform final copy and parity over stable state, then maintain quiescence through cutover. Verify normalized data exactly matches the stable authoritative legacy state; a moving/unbounded copy is not parity evidence.
 3. **Stage 3 (Normalized authority cutover):** At a defined write boundary, atomically route all mutations to the normalized repository. Before boundary legacy is sole authority; after boundary normalized repository is sole authority. Never allow independent concurrent writable authorities. Cutover requires verified parity and no unprocessed legacy changes.
 4. **Stage 4 (Compatibility projection):** After cutover, normalized repository remains sole authority. Legacy `documents` compatibility projection is emitted from normalized writes; if same SQLite transaction/boundary applies, projection is atomic with authority write. If not, a durable projection/recovery protocol is required. It is not a second authority. Legacy readers may continue; legacy writes must be routed through repository, rejected, or quiesced—not independently accepted.
@@ -1896,10 +1901,10 @@ Phase 1 is officially complete only if all of the following conditions are satis
 4. **Preserved decisions:** All accepted architectural decisions (D-01 through D-11) are fully preserved.
 5. **Visible risks and unresolved items:** All technical risks, deferred debt, and open policy decisions are explicitly exposed.
 6. **Explicit owner acceptance of Step 6:** Project owner explicitly reviews and approves Step 6.
-7. **D-12–D-15 dispositions:** Dispositions recorded 2026-11-28; D-12, D-13, and D-15 are owner-accepted; D-14 remains OWNER DEFERRED (confirmed 2026-11-30), non-blocking for WP0 and core non-deletion schema work, and must be revisited before WP1 deletion/sanitization tasks. Step 6 acceptance recorded 2026-11-29. Gate A COMPLETE (2026-11-29); Gate B OWNER ACCEPTED (2026-11-30) for WP0 only; WP1+ awaits WP0 findings review and sign-off.
+7. **D-12–D-15 dispositions:** D-12, D-13, and D-15 OWNER ACCEPTED; D-14 OWNER DEFERRED (confirmed 2026-11-30), no deletion/sanitization behavior implemented. WP0 COMPLETED; WP1 COMPLETED — OWNER AUTHORIZED (Alternative B, no denormalized snapshot); WP2–WP6 NOT AUTHORIZED.
 8. **Owner decision:** Basis is chat decision; owner explicitly delegated 100% to reviewer recommendations. Guard B5 and memory lifecycle attribute location (`memory_records`) are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). Step 6 acceptance is recorded 2026-11-29; Phase 2 authorization is NOT RECORDED.
 
-Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report. Gate A COMPLETE (2026-11-29). Gate B OWNER ACCEPTED (2026-11-30) — Phase 2 authorized for WP0 (Baseline & Diagnosis) only; WP1+ awaits WP0 findings review and sign-off.
+Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report. Gate A COMPLETE (2026-11-29). WP0 COMPLETED; WP1 COMPLETED — OWNER AUTHORIZED (2026-11-30; Alternative B, no denormalized snapshot); WP2–WP6 NOT AUTHORIZED; D-14 OWNER DEFERRED.
 
 Phase 1 completion does not require Phase 2 authorization.
 
@@ -1912,8 +1917,8 @@ Phase 1 completion does not require Phase 2 authorization.
 *Crucial governance distinctions:*
 - **`READY FOR INDEPENDENT REVIEW` is NOT equivalent to `OWNER ACCEPTED`.**
 - **`OWNER ACCEPTED STEP 6` is NOT automatically equivalent to `AUTHORIZATION TO START PHASE 2`.**
-- **Review proposals D-12–D-15:** dispositions recorded 2026-11-28; D-12, D-13, D-15 accepted; D-14 OWNER DEFERRED (confirmed 2026-11-30), non-blocking for WP0 and core non-deletion schema work; revisit before WP1 deletion/sanitization tasks. Step 6 acceptance recorded 2026-11-29. Gate A COMPLETE (2026-11-29); Gate B OWNER ACCEPTED (2026-11-30) for WP0 only; WP1+ awaits WP0 findings review and sign-off.
-- Phase 2 status: **WP0 (Baseline & Diagnosis) AUTHORIZED ONLY; WP1+ NOT AUTHORIZED.**
+- **Review proposals D-12–D-15:** D-12, D-13, D-15 accepted; D-14 OWNER DEFERRED (confirmed 2026-11-30), no deletion/sanitization implemented. Current status: WP0 and WP1 COMPLETED; WP2–WP6 NOT AUTHORIZED.
+- Phase 2 status: **WP0 and WP1 COMPLETED; WP2–WP6 NOT AUTHORIZED.**
 
 ## 11. Risk, Security, and Deferred Technical Debt
 
@@ -1989,7 +1994,7 @@ Never claim exactly-once channel or action execution without provider guarantees
 
 ### 13.3 Review-Generated Owner Decision Checklist — D-12 through D-15
 
-Dispositions are recorded below. Step 6 acceptance recorded 2026-11-29. Gate A COMPLETE (2026-11-29); Gate B OWNER ACCEPTED (2026-11-30) — Phase 2 authorized for WP0 (Baseline & Diagnosis) only; WP1+ awaits WP0 findings review and sign-off.
+Dispositions are recorded below. Step 6 acceptance recorded 2026-11-29. Current status: WP0 COMPLETED; WP1 COMPLETED — OWNER AUTHORIZED (Alternative B, no denormalized snapshot); WP2–WP6 NOT AUTHORIZED; D-14 OWNER DEFERRED.
 
 | Decision ID | Proposal/version reference | Owner decision | Actual decision date | Accepted scope | Deferred details | Rationale |
 |---|---|---|---|---|---|---|
@@ -2021,7 +2026,7 @@ Any rejection requires revising/removing proposal from normative requirements. A
 
 - **D-14 privacy-deletion exception:** D-14 remains OWNER DEFERRED (confirmed 2026-11-30); its design text remains proposed. This deferral does not block WP0 baseline diagnosis or core non-deletion schema work. Revisit D-14 before any privacy-deletion/sanitization tasks in WP1. Normal append-only R4.4 invariants remain accepted. Logical deletion scope is not owner-approved. Ordinary retention policy approval does not grant authority to mutate historical `memory_versions`. `deletion_requested_at` is request metadata; `deleted_at`/`status='deleted'` describe logical lifecycle only, not authority or physical erasure. SQLite storage sanitization requires build/driver/journal verification; backup retention/restore filtering, cryptographic erasure, and physical-media sanitization are `DEFERRED / NOT ESTABLISHED`.
 - **Automatic messaging symptom reproduction:** The exact user-visible symptom, trigger, and root cause of the owner-reported automatic messaging issue remain `UNKNOWN`. Diagnosis and reproduction are assigned to Work Package 0 (WP0) before any code modifications.
-- **D-12–D-15 disposition:** Dispositions recorded 2026-11-28: D-12, D-13, D-15 OWNER ACCEPTED; D-14 OWNER DEFERRED (confirmed 2026-11-30), non-blocking for WP0 and core non-deletion schema work; revisit before WP1 privacy-deletion/sanitization tasks. Step 6 acceptance recorded 2026-11-29. Gate A COMPLETE (2026-11-29); Gate B OWNER ACCEPTED (2026-11-30) for WP0 only; WP1+ awaits WP0 findings review and sign-off.
+- **D-12–D-15 disposition:** D-12, D-13, D-15 OWNER ACCEPTED; D-14 OWNER DEFERRED (confirmed 2026-11-30), no deletion/sanitization implemented. Current status: WP0 and WP1 COMPLETED; WP2–WP6 NOT AUTHORIZED.
 - **Optional reverse memory FK:** Technical recommendation is Alternative B (accepted current-version FK plus repository invariant). A reverse `memory_versions` → `memory_records` FK is not explicit in accepted R4.4 and is not required under the recommended invariant. If owner requires it, that schema addition remains `PROPOSED — PENDING OWNER ACCEPTANCE`; otherwise no owner action is needed to retain accepted one-way design.
 
 ### 14.4 Governance and baseline boundary
@@ -2040,8 +2045,8 @@ Any rejection requires revising/removing proposal from normative requirements. A
 | Phase 1 — Step 4 R1–R4.4 | OWNER ACCEPTED |
 | Phase 1 — Step 5 R6 | OWNER ACCEPTED (2026-11-16) |
 | Phase 1 — Step 6 | OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report |
-| Phase 2 — Implementation | WP0 AUTHORIZED ONLY (Gate B accepted 2026-11-30; WP1+ NOT AUTHORIZED) |
-| Gate B | OWNER ACCEPTED (2026-11-30) — Phase 2 authorized strictly for WP0 (Baseline & Diagnosis); WP1+ waits for WP0 findings review and sign-off |
+| Phase 2 — Implementation | WP1 COMPLETED — OWNER AUTHORIZED (2026-11-30); WP2–WP6 NOT AUTHORIZED |
+| Gate B | OWNER ACCEPTED (2026-11-30) — WP1 authorization followed WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30 — non-blocking for WP0; required before WP1 deletion/sanitization scope) |
 
 Owner statuses are supplied by project context; no further approval is inferred.
@@ -2141,7 +2146,7 @@ Reviewer-supplied text: Independent review (reviewer: Claude, not the authoring 
 
 ## 16. Current Project Status and Next Authorized Task
 
-Step 5 R6 is owner accepted. Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report. Gate A COMPLETE (2026-11-29); Gate B OWNER ACCEPTED (2026-11-30) — Phase 2 authorized for WP0 (Baseline & Diagnosis) only. WP1+ implementation remains NOT AUTHORIZED until WP0 findings are reviewed and signed off. Local SQLite fencing cannot revoke committed permits; unresolved groups remain target `unknown`. Provider key-retention/late-arrival coverage, cancellation APIs, SDK/HTTP retry behavior, SQLite driver transaction/sanitization behavior, and backup/media policy remain unverified or deferred. D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). D-14 remains OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 privacy-deletion/sanitization tasks. Only WP0 is authorized at this time.
+Step 5 R6 and Phase 1 Step 6 are OWNER ACCEPTED. WP0 COMPLETED; WP1 COMPLETED — OWNER AUTHORIZED (2026-11-30; Alternative B, no denormalized snapshot); WP2–WP6 NOT AUTHORIZED; D-14 OWNER DEFERRED. Local SQLite fencing cannot revoke committed permits; unresolved groups remain target `unknown`. Provider key-retention/late-arrival coverage, cancellation APIs, SDK/HTTP retry behavior, SQLite driver transaction/sanitization behavior, and backup/media policy remain unverified or deferred. D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). D-14 remains OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 privacy-deletion/sanitization tasks. Only WP0 is authorized at this time.
 
 Latest test result available here remains historical R14E: 96 pass, 0 fail, `NODE_EXIT_CODE=0`. No tests were run for Step 6.
 

@@ -11,13 +11,15 @@ import {
 } from "../../config/paths.js";
 import { CHAT_LIMITS, MEMORY_CATEGORIES } from "../../config/constants.js";
 import { loadJsonFile, saveJsonFile, saveJsonFileIfAbsent } from "../../storage/jsonStorage.js";
-import { hasDocument } from "../../storage/sqliteStorage.js";
+import { db, hasDocument } from "../../storage/sqliteStorage.js";
+import { MemoryRepository } from "./memoryRepository.js";
 import { classifyMemoryCandidate, normalizeForCompare } from "./memoryClassifier.js";
 import { logger } from "../../utils/logger.js";
 
 export class MemoryService {
   constructor() {
     this.initialized = false;
+    this.repository = new MemoryRepository(db);
   }
 
   initialize({
@@ -153,10 +155,14 @@ export class MemoryService {
   getUserMemory(userId) {
     this.initialize();
     const data = loadJsonFile(USER_MEMORY_FILE, { users: {} });
+    this.repository.migrateLegacyDocuments(USER_MEMORY_FILE);
     const user = data.users?.[userId] || { items: [] };
 
     // Backwards compatibility if stored as strings
-    const items = (user.items || user.facts || []).map((item, idx) => {
+    const legacyItems = user.items || user.facts || [];
+    this.repository.syncLegacyUser(userId, legacyItems);
+    const normalized = this.repository.list(userId);
+    const items = (normalized.length || this.repository.hasOwner(userId) ? normalized : legacyItems).map((item, idx) => {
       if (typeof item === "string") {
         return {
           id: `mem_${idx}_${Date.now()}`,
@@ -212,6 +218,7 @@ export class MemoryService {
       updatedAt: Date.now(),
     };
     saveJsonFile(USER_MEMORY_FILE, allData);
+    this.repository.syncLegacyUser(userId, existing);
 
     return newItem;
   }
@@ -238,6 +245,7 @@ export class MemoryService {
     allData.users ||= {};
     allData.users[userId] = { items, updatedAt: Date.now() };
     saveJsonFile(USER_MEMORY_FILE, allData);
+    this.repository.syncLegacyUser(userId, items);
     return updated;
   }
 
@@ -253,6 +261,10 @@ export class MemoryService {
       updatedAt: Date.now(),
     };
     saveJsonFile(USER_MEMORY_FILE, allData);
+    this.repository.syncLegacyUser(userId, filtered);
+    for (const item of userMem.items) {
+      if (!filtered.some((entry) => entry.id === item.id)) this.repository.markLegacyDeleted(userId, item.id);
+    }
     return filtered;
   }
 

@@ -4,7 +4,7 @@
 **Cycle:** Cycle 19 (Independent Review Corrections)
 **Task type:** Documentation-only revision
 **Current specification status:** `OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report`
-**Implementation authorization:** WP0 ONLY (Gate B accepted 2026-11-30; WP1+ remains NOT AUTHORIZED)
+**Implementation authorization:** WP1 ONLY (Owner authorized 2026-11-30 after WP0 completion; WP2–WP6 remain NOT AUTHORIZED)
 
 ### Owner statement (verbatim)
 
@@ -55,7 +55,7 @@ Reviewer update (reviewer: Claude, not the authoring agent), 2026-11-29: after v
 1. **Provider-Specific Capabilities:** Telegram and Discord duplicate-key retention, cancellation lookup, late-arrival deduplication windows, and hidden SDK retry behaviors remain unverified and are classified `UNKNOWN / REQUIRES VERIFICATION`.
 2. **SQLite Driver Semantics:** Transaction lock escalation and write serialization under `better-sqlite3` remain a Phase 2 Work Package 4 (WP4) verification gate.
 3. **Storage Sanitization & Backup Lifecycle:** Physical SQLite page scrubbing, WAL clearing, backup retention, and restore filtering remain deferred under D-14 (`DEFERRED / NOT ESTABLISHED`).
-4. **Automatic Messaging Symptom:** Root cause and exact trigger of the owner-reported automatic messaging defect remain `UNKNOWN`, assigned to WP0 diagnostic reproduction.
+4. **Automatic Messaging Symptom:** WP0 diagnosis recorded ambiguous external retries, reminder loss, and premature history projection; no WP4 remediation is authorized by this WP1 status.
 5. **Review Boundary:** This document and the updated technical specifications constitute a revision draft submitted for independent review. No independent review approval or owner acceptance is asserted.
 
 ---
@@ -704,9 +704,12 @@ All 54 delivery scenarios below are `AUTHORING-AGENT LOGICAL WALKTHROUGH — NOT
 
 ## G. Governance Status
 
-**Owner decision record (2026-11-28; chat decision; owner delegated 100% to reviewer recommendations):** Guard B5, memory lifecycle attribute location (`memory_records`), D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). D-14 remains OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 baseline diagnosis and core non-deletion schema work; revisit before WP1 privacy-deletion/sanitization tasks. Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE (2026-11-29). Gate B OWNER ACCEPTED (2026-11-30) — WP0 only; WP1+ not authorized until WP0 findings are reviewed and signed off.
+**Historical owner-decision snapshot (2026-11-28 to 2026-11-30):** D-14 remains OWNER DEFERRED. The WP0-only Gate B status below is superseded by the current WP1 completion status recorded in §G.
 
-- **Gate B:** OWNER ACCEPTED (2026-11-30) — WP0 (Baseline & Diagnosis) only; WP1+ NOT AUTHORIZED pending WP0 findings review and sign-off.
+- **WP0:** COMPLETED (2026-11-30) — 133/133 backend tests passed; frontend lint/build passed; ambiguous D-09 retries, reminder loss, and premature history projection recorded.
+- **WP1:** COMPLETED — OWNER AUTHORIZED (2026-11-30) — Alternative B, no denormalized snapshot; five tables, idempotent catch-up, CRUD parity; `npm test` 137/137; frontend lint/build pass.
+- **WP2–WP6:** NOT AUTHORIZED.
+- **Gate B:** OWNER ACCEPTED (2026-11-30) — WP1 authorized after WP0 completion.
 - **Decision D-14:** OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 deletion/sanitization scope.
 
 
@@ -719,10 +722,10 @@ All 54 delivery scenarios below are `AUTHORING-AGENT LOGICAL WALKTHROUGH — NOT
 - **Decisions D-01 through D-11:** OWNER ACCEPTED
 - **Decisions D-12, D-13, D-15:** OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation).
 - **Decision D-14 (Privacy-deletion exception):** D-14 design remains proposed and not accepted. OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0; revisit before any WP1 privacy-deletion/sanitization tasks.
-- **Step 6 acceptance:** OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE (2026-11-29). Gate B OWNER ACCEPTED (2026-11-30) — WP0 only.
-- **Phase 2 authorization:** WP0 (Baseline & Diagnosis) only; WP1+ NOT AUTHORIZED until WP0 findings are reviewed and signed off.
+- **Step 6 acceptance:** OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE (2026-11-29). Current status: WP0 and WP1 COMPLETED; WP2–WP6 NOT AUTHORIZED.
+- **Phase 2 authorization:** WP0 and WP1 COMPLETED (WP1 owner-authorized); WP2–WP6 NOT AUTHORIZED.
 - **Phase 1 — Step 6:** OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in this report
-- **Phase 2 — Implementation:** WP0 AUTHORIZED ONLY (Gate B accepted 2026-11-30; WP1+ NOT AUTHORIZED)
+- **Phase 2 — Implementation:** WP1 COMPLETED (2026-11-30); WP2–WP6 NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
 
 ---
 
