@@ -90,10 +90,11 @@ Backend owns identity, policy, context, memory, authoritative state, validation,
 | WP0 | COMPLETED (2026-11-30) — 133/133 backend tests; frontend lint/build passed; D-09 ambiguous retry, reminder-loss, and premature history projection recorded |
 | WP1 | COMPLETED — OWNER AUTHORIZED; Alternative B; no denormalized snapshot; five structures, migration, repository/parity verified (2026-11-30) |
 | WP2 | COMPLETED — OWNER AUTHORIZED; context assembler, budgets, simple-chat path, feature-flag rollback (141/141 backend tests) |
-| WP3–WP6 | NOT AUTHORIZED |
+| WP3 | COMPLETED — OWNER AUTHORIZED; typed trace context, non-authoritative proposals, schema/evidence validation |
+| WP4–WP6 | NOT AUTHORIZED |
 | Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — deletion/sanitization prohibited absent further owner disposition |
-| Phase 2 — Implementation | WP0–WP2 COMPLETED; WP3–WP6 NOT AUTHORIZED |
+| Phase 2 — Implementation | WP0–WP3 COMPLETED; WP4–WP6 NOT AUTHORIZED |
 
 R14A–R14E files do not exist in docs/.  The claim that R14E reported 96 tests passed, 0 failed, `NODE_EXIT_CODE=0` is traceable only to project context and is UNVERIFIED from docs/; it was not re-run for Step 6.
 

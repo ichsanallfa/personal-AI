@@ -11,6 +11,8 @@ import { GeminiProvider } from "./providers/geminiProvider.js";
 import { OpenAIProvider } from "./providers/openaiProvider.js";
 import { MockProvider } from "./providers/mockProvider.js";
 import { contextAssembler, isSimpleChatMessage } from "./contextAssembler.js";
+import { reasoningService } from "./reasoningService.js";
+import { proposalValidator } from "./proposalValidator.js";
 import { vtubeService } from "../vtube/vtubeService.js";
 
 class AIService {
@@ -209,6 +211,15 @@ ATURAN WAJIB:
       const boundedPrompt = assemblerEnabled
         ? this.buildSystemPrompt(coreMemory, assembled.memories, tempMemory, { userId, role: userRole }) + emotionContext + recentContext + proactiveSection
         : assembled.policy;
+      if (!simpleChat && assemblerEnabled && config.reasoningEnabled !== false) {
+        try {
+          const candidate = reasoningService.createProposal(assembled, { hypothesis: `User asks: ${message}`, evidenceIds: assembled.metadata.availableEvidenceIds });
+          const validation = proposalValidator.validate(candidate, assembled);
+          if (validation.valid) assembled.metadata.proposal = validation.proposal;
+        } catch (error) {
+          logger.warn(`Reasoning proposal rejected; continuing without proposal: ${error.message}`);
+        }
+      }
       const completionOptions = {
         systemPrompt: boundedPrompt,
         messages: simpleChat ? [{ role: "user", content: message }] : assemblerEnabled ? [...assembled.history, { role: "user", content: message }] : formattedMessages,

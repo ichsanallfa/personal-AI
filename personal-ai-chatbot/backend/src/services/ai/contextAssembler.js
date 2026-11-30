@@ -1,3 +1,5 @@
+import { randomUUID } from "crypto";
+
 const DEFAULT_BUDGET = Object.freeze({ memories: 2400, history: 3000, turns: 6 });
 const SIMPLE_MESSAGE = /^(?:hi|hello|hey|halo|hai|pagi|siang|sore|malam|assalamualaikum|apa kabar|makasih|terima kasih|thanks|oke|ok|sip)[.!?\s]*$/i;
 
@@ -36,11 +38,12 @@ export class ContextAssembler {
         remainingHistory -= size;
       }
     }
+    const availableEvidenceIds = selectedMemories.flatMap((item) => Array.isArray(item.evidenceIds) ? item.evidenceIds : item.id ? [item.id] : []);
     return {
       policy: systemPrompt,
       history: selectedHistory,
       memories: selectedMemories,
-      metadata: { ownerId, ...metadata },
+      metadata: { traceId: randomUUID(), ownerId, assembledAt: new Date().toISOString(), isSimpleChat: Boolean(metadata.simpleChat), availableEvidenceIds, ...metadata },
     };
   }
 }
