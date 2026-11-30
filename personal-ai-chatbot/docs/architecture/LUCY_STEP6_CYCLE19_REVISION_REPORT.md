@@ -708,7 +708,8 @@ All 54 delivery scenarios below are `AUTHORING-AGENT LOGICAL WALKTHROUGH — NOT
 
 - **WP0:** COMPLETED (2026-11-30) — 133/133 backend tests passed; frontend lint/build passed; ambiguous D-09 retries, reminder loss, and premature history projection recorded.
 - **WP1:** COMPLETED — OWNER AUTHORIZED (2026-11-30) — Alternative B, no denormalized snapshot; five tables, idempotent catch-up, CRUD parity; `npm test` 137/137; frontend lint/build pass.
-- **WP2–WP6:** NOT AUTHORIZED.
+- **WP2:** COMPLETED — OWNER AUTHORIZED; context assembler, deterministic budget, simple-chat path, feature-flag rollback; backend `npm test` 141/141.
+- **WP3–WP6:** NOT AUTHORIZED.
 - **Gate B:** OWNER ACCEPTED (2026-11-30) — WP1 authorized after WP0 completion.
 - **Decision D-14:** OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 deletion/sanitization scope.
 

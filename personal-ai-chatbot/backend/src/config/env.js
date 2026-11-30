@@ -43,6 +43,7 @@ export const config = {
   // AI Configuration
   aiProvider: process.env.AI_PROVIDER || "openrouter", // openrouter | gemini | openai | mock
   aiModel: process.env.AI_MODEL || "deepseek/deepseek-chat",
+  contextAssemblerEnabled: process.env.CONTEXT_ASSEMBLER_ENABLED !== "false",
   openRouterApiKey: process.env.OPENROUTER_API_KEY || "",
   openRouterUrl: process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1/chat/completions",
   geminiApiKey: process.env.GEMINI_API_KEY || "",

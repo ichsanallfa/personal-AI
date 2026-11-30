@@ -315,10 +315,11 @@ Cycle 19 verification limits concern proposal areas outside WP1 and remain histo
 | Phase 1 — Step 6 | OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report |
 | WP0 | COMPLETED (2026-11-30) — 133/133 backend tests; frontend lint/build passed; D-09 ambiguous retry, reminder-loss, and premature history projection recorded |
 | WP1 | COMPLETED — OWNER AUTHORIZED; Alternative B, no denormalized snapshot; five structures and parity verified (2026-11-30) |
-| WP2–WP6 | NOT AUTHORIZED |
+| WP2 | COMPLETED — OWNER AUTHORIZED; context assembler, budget, simple-chat path, feature-flag rollback verified (141/141 backend tests) |
+| WP3–WP6 | NOT AUTHORIZED |
 | Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — no deletion/sanitization implementation |
-| Phase 2 — Implementation | WP0 and WP1 COMPLETED; WP2–WP6 NOT AUTHORIZED |
+| Phase 2 — Implementation | WP0–WP2 COMPLETED; WP3–WP6 NOT AUTHORIZED |
 
 These are owner statuses supplied in the project task context. This document does not grant or infer acceptance.
 
@@ -359,7 +360,8 @@ Do not silently expand scope or treat deferred work as resolved.
 - Gate A: COMPLETE (2026-11-29). Gate B: OWNER ACCEPTED (2026-11-30) — Phase 2 authorized strictly for WP0 (Baseline & Diagnosis).
 - WP0: COMPLETED (2026-11-30); 133/133 backend baseline tests and frontend lint/build passed; D-09 retry ambiguity, reminder loss, and premature history projection recorded.
 - WP1: COMPLETED — OWNER AUTHORIZED (2026-11-30); Alternative B, no denormalized snapshot; five normalized structures, catch-up migration, CRUD parity and isolated tests verified.
-- WP2–WP6: NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
+- WP2: COMPLETED — OWNER AUTHORIZED; context assembly, deterministic budgets, simple-chat bypass, and feature-flag rollback implemented and tested.
+- WP3–WP6: NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
 - Latest backend verification: `npm test` 137 passed, 0 failed (2026-11-30); frontend lint/build passed.
 
 ## 17. Next Authorized Task
@@ -378,7 +380,9 @@ OWNER-SELECTED DESIGN CHOICE (2026-11-28, chat decision): Option A adapter latch
 
 **WP0: COMPLETED (2026-11-30).** Baseline verified: backend 133/133 tests passed; frontend lint/build passed. Diagnosis recorded confirmed ambiguous D-09 retry, due-reminder loss on dispatch failure, and proactive history projection before channel acceptance; no fixes were applied during WP0.
 
-**WP1: COMPLETED — OWNER AUTHORIZED (2026-11-30; baseline accepted: Alternative B, no denormalized text snapshot).** Five normalized structures, idempotent catch-up, repository parity and isolated migration/integrity tests implemented. **WP2–WP6: NOT AUTHORIZED.**
+**WP1: COMPLETED — OWNER AUTHORIZED (2026-11-30; baseline accepted: Alternative B, no denormalized text snapshot).** Five normalized structures, idempotent catch-up, repository parity and isolated migration/integrity tests implemented.
+
+**WP2: COMPLETED — OWNER AUTHORIZED.** Context assembler, deterministic context budgets, simple-chat lightweight path, and feature-flag rollback implemented and verified. **WP3–WP6: NOT AUTHORIZED.**
 
 **Decision D-14: OWNER DEFERRED (confirmed 2026-11-30 — non-blocking for WP0; required before WP1 deletion/sanitization scope).** This deferral does not block WP0 baseline diagnosis or core non-deletion schema work. Revisit D-14 before any privacy-deletion or sanitization tasks in WP1. No deletion/sanitization implementation is authorized by this status.
 

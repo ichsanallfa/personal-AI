@@ -148,7 +148,7 @@ Because every existing document under `docs/` is either an active canonical spec
 
 ## H. Remaining Conflicts, Missing Milestones, and Open Verification Items
 
-**Cycle 19 historical update:** Prior status preserved as historical snapshot. Current governance (2026-11-30): WP0 COMPLETED (133/133 baseline tests; findings recorded); WP1 COMPLETED — OWNER AUTHORIZED, Alternative B, no denormalized snapshot; WP2–WP6 NOT AUTHORIZED; D-14 OWNER DEFERRED and no deletion/sanitization behavior implemented. Final WP1 verification: backend `npm test` 137/137; frontend lint/build pass.
+**Cycle 19 historical update:** Prior status preserved as historical snapshot. Current governance (2026-11-30): WP0, WP1, and WP2 COMPLETED; WP2 context assembly, deterministic budgets, simple-chat bypass, and feature-flag rollback verified (backend `npm test` 141/141; frontend lint/build pass). WP3–WP6 NOT AUTHORIZED; D-14 OWNER DEFERRED; no deletion/sanitization behavior implemented.
 
 1. **Missing Milestone Report R8:** Report R8 is absent from the Task 01B-3B series (`PROACTIVE_RELIABILITY_R7_FINAL.md` is followed directly by `PROACTIVE_RELIABILITY_R9_VERIFICATION.md`). The reason for R8's absence and whether it was a conversation review milestone are **UNVERIFIED** from docs/.
 2. **Missing Standalone Step 2–5 Design Documents:** Standalone design files for Phase 1 Steps 2 through 5 were never authored in the repository; accepted designs were established via owner-approved conversation context and are consolidated in `LUCY_FINAL_SPECIFICATION.md` and `LUCY_PROJECT_MASTER_CONTEXT.md` (documented in Spec §18 and Master §20).

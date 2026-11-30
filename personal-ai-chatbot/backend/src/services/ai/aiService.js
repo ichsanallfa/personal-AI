@@ -10,6 +10,7 @@ import { OpenRouterProvider } from "./providers/openRouterProvider.js";
 import { GeminiProvider } from "./providers/geminiProvider.js";
 import { OpenAIProvider } from "./providers/openaiProvider.js";
 import { MockProvider } from "./providers/mockProvider.js";
+import { contextAssembler, isSimpleChatMessage } from "./contextAssembler.js";
 import { vtubeService } from "../vtube/vtubeService.js";
 
 class AIService {
@@ -128,23 +129,25 @@ ${roleInstructions}
     proactiveContext = null,
   }) {
     const activeProvider = this.getProvider(preferredProvider || config.aiProvider);
-    let tempMemory;
-    try {
-      // Memory selection must not consume the only model call before answering the user.
-      ({ tempMemory } = await memoryService.processChatMessageWithAI({
-        userId,
-        userRole,
-        message,
-        aiProvider: activeProvider,
-      }));
-    } catch (error) {
-      logger.warn(`AI memory selection failed; using temporary context: ${error.message}`);
-      tempMemory = memoryService.addTemporaryMemory(userId, message);
+    const assemblerEnabled = config.contextAssemblerEnabled;
+    const simpleChat = assemblerEnabled && isSimpleChatMessage(message);
+    let tempMemory = [];
+    if (!simpleChat) {
+      try {
+        ({ tempMemory } = await memoryService.processChatMessageWithAI({
+          userId,
+          userRole,
+          message,
+          aiProvider: activeProvider,
+        }));
+      } catch (error) {
+        logger.warn(`AI memory selection failed; using temporary context: ${error.message}`);
+        tempMemory = memoryService.addTemporaryMemory(userId, message);
+      }
     }
 
-    // 2. Fetch up-to-date memory context
     const coreMemory = memoryService.getCoreMemory();
-    const userMemory = memoryService.getUserMemory(userId);
+    const userMemory = simpleChat ? { items: [] } : memoryService.getUserMemory(userId);
 
     // 3. Detect emotion and trigger VTube Studio
     const emotionData = detectEmotion(message);
@@ -193,9 +196,22 @@ ATURAN WAJIB:
       }
       formattedMessages.push({ role: "user", content: message });
 
+      const assembled = assemblerEnabled
+        ? contextAssembler.assemble({
+          ownerId: userId,
+          message,
+          chatHistory,
+          systemPrompt: systemPrompt + emotionContext + recentContext + proactiveSection,
+          memories: userMemory.items,
+          metadata: { simpleChat },
+        })
+        : { policy: systemPrompt + emotionContext + recentContext + proactiveSection, history: formattedMessages.slice(0, -1), memories: userMemory.items };
+      const boundedPrompt = assemblerEnabled
+        ? this.buildSystemPrompt(coreMemory, assembled.memories, tempMemory, { userId, role: userRole }) + emotionContext + recentContext + proactiveSection
+        : assembled.policy;
       const completionOptions = {
-        systemPrompt: systemPrompt + emotionContext + recentContext + proactiveSection,
-        messages: formattedMessages,
+        systemPrompt: boundedPrompt,
+        messages: simpleChat ? [{ role: "user", content: message }] : assemblerEnabled ? [...assembled.history, { role: "user", content: message }] : formattedMessages,
         maxTokens: 700,
       };
       let generatedReply;
@@ -238,3 +254,4 @@ ATURAN WAJIB:
 }
 
 export const aiService = new AIService();
+export const __testHooks = { memoryService, contextAssembler };
