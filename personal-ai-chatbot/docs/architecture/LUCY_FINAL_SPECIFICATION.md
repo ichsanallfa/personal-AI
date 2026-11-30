@@ -51,7 +51,7 @@ However, normative language within this proposed blueprint MUST NOT be misconstr
    - (b) Explicit owner acceptance of Step 6;
    - (c) Explicit owner disposition (ACCEPT / REJECT / DEFER) of proposed decisions D-12 through D-15; and
    - (d) Separate, explicit owner authorization to commence Phase 2.
-   Phase 2 implementation remains strictly **NOT STARTED — NO IMPLEMENTATION AUTHORIZATION**.
+   WP1+ implementation remains **NOT AUTHORIZED**; WP0 (Baseline & Diagnosis) is authorized under Gate B (OWNER ACCEPTED, 2026-11-30).
 
 ## 2. Project and Accepted Constraints
 
@@ -2040,8 +2040,7 @@ Any rejection requires revising/removing proposal from normative requirements. A
 | Phase 1 — Step 4 R1–R4.4 | OWNER ACCEPTED |
 | Phase 1 — Step 5 R6 | OWNER ACCEPTED (2026-11-16) |
 | Phase 1 — Step 6 | OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report |
-| Phase 2 — Implementation | NOT STARTED — NO IMPLEMENTATION AUTHORIZATION |
-
+| Phase 2 — Implementation | WP0 AUTHORIZED ONLY (Gate B accepted 2026-11-30; WP1+ NOT AUTHORIZED) |
 | Gate B | OWNER ACCEPTED (2026-11-30) — Phase 2 authorized strictly for WP0 (Baseline & Diagnosis); WP1+ waits for WP0 findings review and sign-off |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30 — non-blocking for WP0; required before WP1 deletion/sanitization scope) |
 
@@ -2142,7 +2141,7 @@ Reviewer-supplied text: Independent review (reviewer: Claude, not the authoring 
 
 ## 16. Current Project Status and Next Authorized Task
 
-Step 5 R6 is owner accepted. Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report. Gate A COMPLETE (2026-11-29); Gate B OPEN: Phase 2 authorization NOT RECORDED. Local SQLite fencing cannot revoke committed permits; unresolved groups remain target `unknown`. Provider key-retention/late-arrival coverage, cancellation APIs, SDK/HTTP retry behavior, SQLite driver transaction/sanitization behavior, and backup/media policy remain unverified or deferred. D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). D-14 remains not accepted and is OWNER DEFERRED (2026-11-28) — does not block Phase 1 completion; blocks privacy-deletion implementation, including deletion/sanitization behavior in WP1 until accepted. Phase 2 remains NOT STARTED — NO IMPLEMENTATION AUTHORIZATION. No implementation is authorized.
+Step 5 R6 is owner accepted. Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report. Gate A COMPLETE (2026-11-29); Gate B OWNER ACCEPTED (2026-11-30) — Phase 2 authorized for WP0 (Baseline & Diagnosis) only. WP1+ implementation remains NOT AUTHORIZED until WP0 findings are reviewed and signed off. Local SQLite fencing cannot revoke committed permits; unresolved groups remain target `unknown`. Provider key-retention/late-arrival coverage, cancellation APIs, SDK/HTTP retry behavior, SQLite driver transaction/sanitization behavior, and backup/media policy remain unverified or deferred. D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). D-14 remains OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 privacy-deletion/sanitization tasks. Only WP0 is authorized at this time.
 
 Latest test result available here remains historical R14E: 96 pass, 0 fail, `NODE_EXIT_CODE=0`. No tests were run for Step 6.
 

@@ -48,6 +48,8 @@
 | 17 | `README.md` | User-facing setup, configuration, and run manual | Operational Guide | Repository Root | ACTIVE SUPPORTING | `package.json` | 0 | Clone, install, env, dev run, test, PM2 commands | Unique operational instructions | RETAIN (Active Supporting) |
 | 18 | `SECURITY.md` | Security and vulnerability reporting policy | Policy Document | Repository Root | ACTIVE SUPPORTING | None | 0 | Vulnerability reporting procedure | Unique security guidelines | RETAIN (Active Supporting) |
 
+**Inspection count:** 18 inventory rows plus this audit report itself = 19 inspected files.
+
 ---
 
 ## C. Command and Instruction Audit

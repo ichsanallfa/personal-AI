@@ -4,7 +4,7 @@
 **Cycle:** Cycle 19 (Independent Review Corrections)
 **Task type:** Documentation-only revision
 **Current specification status:** `OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in the Revision Report`
-**Implementation authorization:** NONE (Phase 2 remains `NOT STARTED — NO IMPLEMENTATION AUTHORIZATION`)
+**Implementation authorization:** WP0 ONLY (Gate B accepted 2026-11-30; WP1+ remains NOT AUTHORIZED)
 
 ### Owner statement (verbatim)
 
@@ -704,7 +704,11 @@ All 54 delivery scenarios below are `AUTHORING-AGENT LOGICAL WALKTHROUGH — NOT
 
 ## G. Governance Status
 
-**Owner decision record (2026-11-28; chat decision; owner delegated 100% to reviewer recommendations):** Guard B5, memory lifecycle attribute location (`memory_records`), D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). D-14 remains not accepted and is OWNER DEFERRED (2026-11-28) — does not block Phase 1 completion; blocks privacy-deletion implementation, including any deletion/sanitization behavior in WP1 until owner accepts D-14. Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE (2026-11-29). Gate B OPEN: Phase 2 authorization NOT RECORDED.
+**Owner decision record (2026-11-28; chat decision; owner delegated 100% to reviewer recommendations):** Guard B5, memory lifecycle attribute location (`memory_records`), D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). D-14 remains OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 baseline diagnosis and core non-deletion schema work; revisit before WP1 privacy-deletion/sanitization tasks. Phase 1 Step 6 is OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE (2026-11-29). Gate B OWNER ACCEPTED (2026-11-30) — WP0 only; WP1+ not authorized until WP0 findings are reviewed and signed off.
+
+- **Gate B:** OWNER ACCEPTED (2026-11-30) — WP0 (Baseline & Diagnosis) only; WP1+ NOT AUTHORIZED pending WP0 findings review and sign-off.
+- **Decision D-14:** OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 deletion/sanitization scope.
+
 
 - **Phase 0 — Task 01B:** OWNER ACCEPTED
 - **Phase 1 — Step 1:** OWNER ACCEPTED
@@ -714,11 +718,11 @@ All 54 delivery scenarios below are `AUTHORING-AGENT LOGICAL WALKTHROUGH — NOT
 - **Phase 1 — Step 5 R6:** OWNER ACCEPTED (2026-11-16)
 - **Decisions D-01 through D-11:** OWNER ACCEPTED
 - **Decisions D-12, D-13, D-15:** OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation).
-- **Decision D-14 (Privacy-deletion exception):** D-14 design remains proposed and not accepted. OWNER DEFERRED (2026-11-28) — does not block Phase 1 completion; blocks privacy-deletion implementation, including any deletion/sanitization behavior in WP1 until owner accepts D-14.
-- **Step 6 acceptance:** OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE (2026-11-29). Gate B OPEN.
-- **Phase 2 authorization:** NOT RECORDED. Phase 2 remains `NOT STARTED — NO IMPLEMENTATION AUTHORIZATION`.
+- **Decision D-14 (Privacy-deletion exception):** D-14 design remains proposed and not accepted. OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0; revisit before any WP1 privacy-deletion/sanitization tasks.
+- **Step 6 acceptance:** OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE (2026-11-29). Gate B OWNER ACCEPTED (2026-11-30) — WP0 only.
+- **Phase 2 authorization:** WP0 (Baseline & Diagnosis) only; WP1+ NOT AUTHORIZED until WP0 findings are reviewed and signed off.
 - **Phase 1 — Step 6:** OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in this report
-- **Phase 2 — Implementation:** NOT STARTED — NO IMPLEMENTATION AUTHORIZATION
+- **Phase 2 — Implementation:** WP0 AUTHORIZED ONLY (Gate B accepted 2026-11-30; WP1+ NOT AUTHORIZED)
 
 ---
 
