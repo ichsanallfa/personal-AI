@@ -17,6 +17,7 @@ import { curiosityEngine } from "../cognitive/curiosityEngine.js";
 import { decisionEngine } from "../cognitive/decisionEngine.js";
 import { evaluationService } from "../evaluation/evaluationService.js";
 import { vtubeService } from "../vtube/vtubeService.js";
+import { goalManager } from "../cognitive/goalManager.js";
 
 class AIService {
   constructor() {
@@ -126,6 +127,31 @@ ${roleInstructions}
 `;
   }
 
+  buildSimpleChatContext(userId) {
+    try {
+      const memory = memoryService.getUserMemory(userId).items.slice(0, 2);
+      const goals = goalManager.listGoals(userId, { status: "active" }).slice(0, 2);
+      const context = [
+        ...memory.map((item) => `- Memori: ${item.content}`),
+        ...goals.map((goal) => `- Goal aktif: ${goal.title}${goal.progress == null ? "" : ` (${goal.progress}%)`}`),
+      ];
+      return context.length ? `\n\n[KONTEKS RINGAN TERBARU — gunakan hanya bila relevan]:\n${context.join("\n")}` : "";
+    } catch (error) {
+      logger.warn(`Simple-chat context unavailable: ${error.message}`);
+      return "";
+    }
+  }
+
+  formatConversationHistory(chatHistory = []) {
+    return chatHistory.map((entry) => {
+      if (!entry?.isProactive || typeof entry.content !== "string") return entry;
+      return {
+        ...entry,
+        content: entry.content.replace(/^💬\s*Lucy:\s*/u, "").replace(/^["“]|["”]$/gu, "").trim(),
+      };
+    });
+  }
+
   buildInitiativeContext(proposal = null, curiosity = null) {
     if (!proposal && !curiosity) return "";
     const parts = ["\n\n[INISIATIF & PENGAMATAN KONTEKSTUAL (NON-OTORITATIF)]:"];
@@ -195,24 +221,27 @@ ${roleInstructions}
       ? `\n\n[EMOSI USER: ${emotionData.emotion} (Intensitas: ${Math.round(emotionData.intensity * 100)}%)]`
       : "";
 
-    const recentContext = chatHistory.length
-      ? `\n\n[KONTEKS WAJIB]: Balas pesan terbaru sebagai lanjutan percakapan di bawah. Pertanyaan singkat seperti "bisa?", "yang mana?", atau "edit juga?" merujuk ke topik terakhir yang dibahas. Jangan ulangi perkenalan jika sudah pernah menyapa. Kalau maksud user ambigu, tanyakan klarifikasi singkat daripada mengganti topik.\nPesan terbaru sebelumnya: ${JSON.stringify(chatHistory.slice(-6).map(({ role, content }) => ({ role, content })))}`
+    const conversationHistory = this.formatConversationHistory(chatHistory);
+    const recentContext = conversationHistory.length
+      ? `\n\n[KONTEKS WAJIB]: Balas pesan terbaru sebagai lanjutan percakapan di bawah. Pertanyaan singkat seperti "bisa?", "yang mana?", atau "edit juga?" merujuk ke topik terakhir yang dibahas. Jangan ulangi perkenalan jika sudah pernah menyapa. Kalau maksud user ambigu, tanyakan klarifikasi singkat daripada mengganti topik.\nPesan terbaru sebelumnya: ${JSON.stringify(conversationHistory.slice(-6).map(({ role, content }) => ({ role, content })))}`
       : "\n\n[KONTEKS WAJIB]: Jawab langsung sesuai pesan user. Hindari sapaan generik yang tidak menjawab pertanyaannya.";
 
     const proactiveSection = proactiveContext?.wasLastProactive && proactiveContext?.text
       ? `\n\n[PENTING - KONTEKS OBROLAN PROAKTIF]:
-Pesan terakhir yang kamu katakan kepada user sebelum ini adalah pesan proaktif/spontan dari kamu:
-"${proactiveContext.text}"
-Pesan user saat ini ("${message}") adalah respon atau tanggapan terhadap pesan/pertanyaan proaktifmu tersebut.
+Pesan proaktif terakhir yang benar-benar dikirim Lucy adalah:
+"${this.formatConversationHistory([{ role: "assistant", content: proactiveContext.text, isProactive: true }])[0].content}"
+Anggap pesan user saat ini ("${message}") sebagai jawaban/reaksi terhadap pesan tersebut, kecuali ia jelas mengajukan permintaan atau topik baru.
 ATURAN WAJIB:
-- Jawab atau tanggapi respon user secara nyambung dan berkaitan langsung dengan pesan proaktifmu tadi. Lanjutkan obrolan dari topik tersebut.
-- Jangan mengulang sapaan awal atau mengubah topik secara tiba-tiba. Bersikaplah alami layaknya manusia yang melanjutkan obrolannya sendiri.`
+- Temukan pertanyaan atau pokok bahasan spesifik yang Lucy ajukan, lalu jawab isi balasan user secara konkret dan langsung terhadap hal itu.
+- Jangan mengabaikan jawaban, mengarang maksudnya, atau berpindah ke memori/goal/topik lain yang tidak diminta.
+- Jika jawaban user belum cukup untuk menanggapi pertanyaan Lucy, tanyakan satu klarifikasi singkat yang tetap tentang topik yang sama.
+- Jika user jelas meminta hal baru, dahulukan permintaan terbarunya tanpa berpura-pura itu jawaban untuk pertanyaan proaktif.`
       : "";
 
     try {
       // Merge consecutive messages with the same role for clean LLM conversational turns
       const formattedMessages = [];
-      for (const m of chatHistory) {
+      for (const m of conversationHistory) {
         const last = formattedMessages[formattedMessages.length - 1];
         if (last && last.role === m.role) {
           last.content += `\n${m.content}`;
@@ -226,16 +255,17 @@ ATURAN WAJIB:
         ? contextAssembler.assemble({
           ownerId: userId,
           message,
-          chatHistory,
+          chatHistory: conversationHistory,
           systemPrompt: systemPrompt + emotionContext + recentContext + proactiveSection,
           memories: userMemory.items,
           coreMemory,
           metadata: { simpleChat },
         })
         : { policy: systemPrompt + emotionContext + recentContext + proactiveSection, history: formattedMessages.slice(0, -1), memories: userMemory.items };
+      const simpleChatContext = simpleChat ? this.buildSimpleChatContext(userId) : "";
       const boundedPrompt = assemblerEnabled
-        ? this.buildSystemPrompt(coreMemory, assembled.memories, tempMemory, { userId, role: userRole }) + emotionContext + recentContext + proactiveSection
-        : assembled.policy;
+        ? this.buildSystemPrompt(coreMemory, assembled.memories, tempMemory, { userId, role: userRole }) + emotionContext + recentContext + proactiveSection + simpleChatContext
+        : assembled.policy + simpleChatContext;
       let initiativeSection = "";
       if (!simpleChat && assemblerEnabled && config.reasoningEnabled !== false) {
         try {
@@ -333,4 +363,4 @@ ATURAN WAJIB:
 }
 
 export const aiService = new AIService();
-export const __testHooks = { memoryService, contextAssembler };
+export const __testHooks = { memoryService, contextAssembler, goalManager };

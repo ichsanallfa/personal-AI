@@ -35,6 +35,8 @@ export const config = {
   // Owner & Access Lists
   discordOwnerId: process.env.DISCORD_OWNER_ID?.trim() || "",
   telegramOwnerId: process.env.TELEGRAM_OWNER_ID?.trim() || "",
+  discordIdleFollowupMs: Math.max(1, parseInt(process.env.DISCORD_IDLE_FOLLOWUP_MS, 10) || 5 * 60 * 1000),
+  discordFallbackChannelId: process.env.DISCORD_FALLBACK_CHANNEL_ID?.trim() || "",
   ownerUserIds: parseList(process.env.OWNER_USER_IDS),
   discordAllowedUsers: parseList(process.env.DISCORD_ALLOWED_USERS),
   telegramAllowedUsers: parseList(process.env.TELEGRAM_ALLOWED_USERS),

@@ -15,9 +15,11 @@ export const handleChat = async (req, res, next) => {
 
     // Detect if owner is responding to an unanswered proactive message
     const lastHistoryItem = history[history.length - 1];
-    const hadProactiveOutreach =
+    const isOwner = userRole === ROLES.OWNER;
+    const hadProactiveOutreach = isOwner && (
       (proactiveThoughtService.unrespondedPings > 0 && Boolean(proactiveThoughtService.lastProactiveMessage)) ||
-      Boolean(lastHistoryItem?.isProactive);
+      Boolean(lastHistoryItem?.isProactive)
+    );
 
     const proactiveContext = hadProactiveOutreach
       ? {
@@ -29,7 +31,7 @@ export const handleChat = async (req, res, next) => {
       : null;
 
     // Reset proactive unresponded counter and refresh interaction timestamps
-    proactiveThoughtService.notifyUserActivity(platform);
+    if (isOwner) proactiveThoughtService.notifyUserActivity(platform);
 
     // Generate AI response
     const result = await aiService.generateReply({
@@ -42,7 +44,7 @@ export const handleChat = async (req, res, next) => {
     });
 
     // Mark assistant spoken timestamp so scheduler knows conversation is ongoing
-    proactiveThoughtService.lastSpokenAt = Date.now();
+    if (isOwner) proactiveThoughtService.lastSpokenAt = Date.now();
 
     // Save assistant reply to conversation history
     chatHistoryService.appendTurn(userId, message, result.reply);

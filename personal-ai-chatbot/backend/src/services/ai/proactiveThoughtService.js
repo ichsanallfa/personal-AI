@@ -125,6 +125,7 @@ export class ProactiveThoughtService {
       ? identityService.resolveCanonicalUserId("discord", ownerDiscordId)
       : "owner_alfaa";
     this.targetPlatform = null;
+    this.activeDiscordChannelId = config.discordFallbackChannelId || null;
     this.currentCooldownMs = this.getRandomCooldown();
     // Minimum silence before reaching out (default: 10 minutes, configurable via PROACTIVE_IDLE_MINUTES)
     this.minIdleTimeMs = (parseInt(process.env.PROACTIVE_IDLE_MINUTES, 10) || 10) * 60 * 1000;
@@ -173,6 +174,7 @@ export class ProactiveThoughtService {
       lastProactiveMessage: this.lastProactiveMessage,
       targetPlatform: this.targetPlatform,
       lastInitialMode: this.lastInitialMode,
+      activeDiscordChannelId: this.activeDiscordChannelId,
       currentCooldownMs: this.currentCooldownMs,
       lastProactiveCooldownMs: this.lastProactiveCooldownMs || 0,
     };
@@ -199,6 +201,7 @@ export class ProactiveThoughtService {
     this.lastProactiveAt = state.lastProactiveAt;
     this.lastProactiveMessage = state.lastProactiveMessage;
     this.targetPlatform = state.targetPlatform;
+    this.activeDiscordChannelId = state.activeDiscordChannelId || this.activeDiscordChannelId || config.discordFallbackChannelId || null;
     this.lastInitialMode = state.lastInitialMode;
     this.currentCooldownMs = state.currentCooldownMs || this.currentCooldownMs;
     this.lastProactiveCooldownMs = state.lastProactiveCooldownMs;
@@ -254,6 +257,10 @@ export class ProactiveThoughtService {
     }
     // Stage 4+: Back-off after repeated unanswered messages (5 to 10 minutes)
     return Math.round((5 + Math.random() * 5) * 60 * 1000);
+  }
+
+  setActiveDiscordChannel(channelId) {
+    if (typeof channelId === "string" && channelId.trim()) this.activeDiscordChannelId = channelId.trim();
   }
 
   notifyUserActivity(platform = null) {
@@ -374,7 +381,7 @@ export class ProactiveThoughtService {
     }
   }
 
-  generateThoughtPrompt(userMemoryItems = [], mode = null, activeGoals = []) {
+  generateThoughtPrompt(userMemoryItems = [], mode = null, activeGoals = [], recentConversation = []) {
     this.getCurrentUnansweredCount();
     const memoryFacts = userMemoryItems.map((m) => m.content).slice(0, 4);
     const goalFacts = (Array.isArray(activeGoals) ? activeGoals : [])
@@ -388,6 +395,13 @@ export class ProactiveThoughtService {
     }
     if (goalFacts.length > 0) {
       contextLines.push(`Goal atau proyek aktif Alfaa: ${goalFacts.join("; ")}.`);
+    }
+    const conversationLines = recentConversation
+      .filter((entry) => entry && (entry.role === "user" || entry.role === "assistant") && typeof entry.content === "string")
+      .slice(-6)
+      .map((entry) => `${entry.role === "user" ? "Alfaa" : "Lucy"}: ${entry.content.replace(/^💬\s*Lucy:\s*/u, "").replace(/^["“]|["”]$/gu, "").trim()}`);
+    if (conversationLines.length) {
+      contextLines.push(`Percakapan terakhir (gunakan topik terakhir yang masih relevan; jangan mengarang status):\n${conversationLines.join("\n")}`);
     }
     const memoryContext = contextLines.join("\n");
 
@@ -403,7 +417,7 @@ export class ProactiveThoughtService {
         urgencyInstruction = `Mode: BERTANYA SPONTAN (Lucy sebagai personal AI companion yang akrab dan independen).
 Angkat 1 topik yang belum selesai, tanyakan perkembangan proyek/goal aktif, atau ajukan pertanyaan kontekstual yang natural.
 Inspirasi topik: "${randomSeed}".
-Aturan penting: Kirim TEPAT 1 kalimat singkat dan akrab, lalu tunggu Alfaa menjawab tanpa memaksa.`;
+Aturan penting: Ajukan TEPAT 1 pertanyaan singkat dan spesifik tentang proyek, goal, memori, atau topik nyata yang disebut dalam konteks. Sebutkan topiknya dengan jelas; jangan gunakan "topik kemarin" atau pertanyaan generik jika ada konteks konkret. Jangan menanyakan hal yang sudah dijawab dalam percakapan terakhir. Lalu tunggu Alfaa menjawab tanpa memaksa.`;
       } else if (chosenMode === PROACTIVE_MODES.RANDOM_THOUGHT) {
         urgencyInstruction = `Mode: CHAT RANDOM (Lucy berbagi ide atau pengamatan kontekstual yang relevan).
 Sampaikan TEPAT 1 kalimat ide, observasi tajam, atau komentar ringan dari memori/goal aktif dengan gaya akrab, sedikit jahil, dan natural.
@@ -452,8 +466,24 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
 
     const userMemory = memoryService.getUserMemory(this.targetUserId);
     const activeGoals = this.getActiveGoalsForPrompt();
+    const recentConversation = chatHistoryService.getHistory(this.targetUserId).slice(-6);
     const recentMessages = this.recentProactiveMessages.slice(-10);
-    const prompt = `${this.generateThoughtPrompt(userMemory.items || [], chosenMode, activeGoals)}\n\nJANGAN ULANGI atau parafrase pesan proaktif sebelumnya. Pesan terakhir: ${JSON.stringify(recentMessages)}`;
+    const prompt = `${this.generateThoughtPrompt(userMemory.items || [], chosenMode, activeGoals, recentConversation)}\n\nJANGAN ULANGI atau parafrase pesan proaktif sebelumnya. Pesan terakhir: ${JSON.stringify(recentMessages)}`;
+
+    if (stage === 0 && chosenMode === PROACTIVE_MODES.QUESTION) {
+      const lastUserMessage = recentConversation.slice().reverse().find((entry) => entry.role === "user" && typeof entry.content === "string" && entry.content.trim());
+      const topic = lastUserMessage?.content.replace(/\s+/g, " ").trim().slice(0, 80);
+      if (topic) {
+        templates = [`Alfaa, soal "${topic}", ada bagian spesifik yang mau kamu lanjutkan atau berubah sejak terakhir kita bahas?`];
+      } else if (activeGoals[0]?.title) {
+        templates = [`Alfaa, progres "${activeGoals[0].title}" sekarang sampai bagian mana?`];
+      } else if (userMemory.items?.[0]?.content) {
+        const memoryTopic = userMemory.items[0].content.replace(/\s+/g, " ").trim().slice(0, 80);
+        templates = [`Alfaa, soal "${memoryTopic}", ada perkembangan yang pengin kamu ceritain?`];
+      } else {
+        templates = ["Alfaa, sekarang lagi fokus ke hal apa? Kalau mau, ceritain satu hal yang lagi kamu kerjain."];
+      }
+    }
 
     const resolvedProvider = aiProvider || (aiService?.getProvider ? aiService.getProvider() : null);
 
@@ -485,10 +515,10 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
     return freshTemplates[Math.floor(Math.random() * freshTemplates.length)];
   }
 
-  async triggerSpontaneousThought({ force = false, aiProvider = null, platform = null } = {}) {
+  async triggerSpontaneousThought({ force = false, idleFollowup = false, aiProvider = null, platform = null } = {}) {
     if (this.isShuttingDown) return { triggered: false, reason: "Service shutting down" };
     if (this.cyclePromise) return this.cyclePromise;
-    this.cyclePromise = this.runProactiveCycle({ force, aiProvider, platform });
+    this.cyclePromise = this.runProactiveCycle({ force, idleFollowup, aiProvider, platform });
     try {
       return await this.cyclePromise;
     } finally {
@@ -496,12 +526,18 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
     }
   }
 
-  async runProactiveCycle({ force = false, aiProvider = null, platform = null } = {}) {
+  async runProactiveCycle({ force = false, idleFollowup = false, aiProvider = null, platform = null } = {}) {
     if (this.isShuttingDown) return { triggered: false, reason: "Service shutting down" };
     if (typeof force !== "boolean") throw new TypeError("force must be a boolean");
     this.getCurrentUnansweredCount();
     if (this.outbox.hasActiveThought(this.ownerKey)) return { triggered: false, reason: "Pending proactive dispatch exists" };
-    if (!this.canTriggerSpontaneousThought(force)) {
+    if (idleFollowup) {
+      if (!this.enabled || this.isQuietHoursNow() || this.unrespondedPings !== 0 ||
+        Date.now() - this.lastUserMessageAt < config.discordIdleFollowupMs ||
+        Date.now() - this.lastSpokenAt < config.discordIdleFollowupMs) {
+        return { triggered: false, reason: "Conversation is not idle long enough" };
+      }
+    } else if (!this.canTriggerSpontaneousThought(force)) {
       return { triggered: false, reason: "Cooldown or quiet hours active" };
     }
 
@@ -516,6 +552,7 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
 
     this.lastProactiveMessage = thoughtText;
     this.lastProactiveAt = Date.now();
+    this.lastProactiveCooldownMs = this.getRandomCooldownFor(currentStage + 1);
 
     const dispatches = channels.length ? this.outbox.enqueueThoughtIfAbsent({
       thoughtId: randomUUID(),
@@ -596,8 +633,8 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
     if ((!platform || platform === "telegram") && config.telegramBotToken && config.telegramOwnerId) {
       channels.push({ channel: "telegram", targetKey: config.telegramOwnerId });
     }
-    if ((!platform || platform === "discord") && config.discordOwnerId) {
-      channels.push({ channel: "discord", targetKey: config.discordOwnerId });
+    if ((!platform || platform === "discord") && (this.activeDiscordChannelId || config.discordOwnerId)) {
+      channels.push({ channel: "discord", targetKey: this.activeDiscordChannelId || config.discordOwnerId });
     }
     return channels;
   }
@@ -720,7 +757,7 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
 
   isDispatchPolicyAllowed(dispatch) {
     return dispatch.owner_key === this.ownerKey && this.enabled && !this.isQuietHoursNow() &&
-      Date.now() >= (this.nextEligibleAt || 0) &&
+      (dispatch.channel === "discord" || Date.now() >= (this.nextEligibleAt || 0)) &&
       this.resolveChannels(dispatch.channel).some(({ targetKey }) => String(targetKey) === dispatch.target_key);
   }
 
@@ -765,9 +802,15 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
     if (dispatch.channel === "discord") {
       const { client } = await import("../../bots/discordBot.js");
       if (client?.isReady?.()) {
-        const user = await client.users.fetch(dispatch.target_key);
-        if (!user) throw Object.assign(new Error("discord_user_not_found"), { retryable: false, status: 404 });
-        const sentMessage = await user.send(dispatch.content);
+        let sentMessage = null;
+        try {
+          const channel = await client.channels.fetch(dispatch.target_key);
+          if (channel?.isSendable?.()) sentMessage = await channel.send(dispatch.content);
+        } catch {
+          const user = await client.users.fetch(dispatch.target_key);
+          if (!user) throw Object.assign(new Error("discord_user_not_found"), { retryable: false, status: 404 });
+          sentMessage = await user.send(dispatch.content);
+        }
         if (sentMessage?.id) return ACCEPTED;
         throw new Error("discord_client_unconfirmed");
       }

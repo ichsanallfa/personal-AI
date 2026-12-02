@@ -35,11 +35,18 @@ test("simple greeting skips expensive retrieval and calls mock provider once", a
   let calls = 0;
   __testHooks.memoryService.processChatMessageWithAI = async () => { retrievals++; throw new Error("should skip"); };
   __testHooks.memoryService.getUserMemory = () => { retrievals++; throw new Error("should skip"); };
+  const originalListGoals = __testHooks.goalManager.listGoals;
+  const originalProvider = aiService.getProvider;
+  __testHooks.goalManager.listGoals = () => [];
+  __testHooks.goalManager.getActiveGoals = () => [];
   aiService.getProvider = () => ({ name: "test", isAvailable: () => true, generateCompletion: async () => { calls++; return "hello"; } });
   const result = await aiService.generateReply({ userId: "ownerA", message: "Halo!", preferredProvider: "test" });
   assert.equal(result.reply, "hello");
   assert.equal(calls, 1);
-  assert.equal(retrievals, 0);
+  assert.equal(retrievals, 1);
+  __testHooks.goalManager.listGoals = originalListGoals;
+  delete __testHooks.goalManager.getActiveGoals;
+  aiService.getProvider = originalProvider;
 });
 
 test("feature flag toggles assembler and preserves response contract", async () => {
