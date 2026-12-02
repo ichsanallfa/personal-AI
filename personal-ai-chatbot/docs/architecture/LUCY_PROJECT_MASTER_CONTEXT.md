@@ -319,10 +319,11 @@ Cycle 19 verification limits concern proposal areas outside WP1 and remain histo
 | WP3 | COMPLETED — OWNER AUTHORIZED; trace context, non-authoritative proposals, schema/evidence validation verified |
 | WP4 | COMPLETED — OWNER AUTHORIZED; durable adapter latch, D-09 fail-closed retry, atomic SQLite reminders (155/155 backend tests) |
 | WP5 | COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery (160/160 backend tests) |
-| WP6 | NOT AUTHORIZED |
+| WP6 | COMPLETED — OWNER AUTHORIZED; cognitive goals, curiosity engine, D-04 decision engine, outcome evaluator, non-mutating learning candidates, and `/api/cognitive` routes (165/165 backend tests) |
+| WP7–WP8 | NOT AUTHORIZED |
 | Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — no deletion/sanitization implementation |
-| Phase 2 — Implementation | WP0–WP5 COMPLETED; WP6 NOT AUTHORIZED |
+| Phase 2 — Implementation | WP0–WP6 COMPLETED; WP7–WP8 NOT AUTHORIZED |
 
 These are owner statuses supplied in the project task context. This document does not grant or infer acceptance.
 
@@ -367,8 +368,9 @@ Do not silently expand scope or treat deferred work as resolved.
 - WP3: COMPLETED — OWNER AUTHORIZED; typed trace context, non-authoritative proposals, schema/evidence validation verified.
 - WP4: COMPLETED — OWNER AUTHORIZED; durable adapter latch, D-09 fail-closed retry, atomic SQLite reminders verified.
 - WP5: COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery verified.
-- WP6: NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
-- Latest backend verification: `npm test` 160 passed, 0 failed; frontend lint/build passed.
+- WP6: COMPLETED — OWNER AUTHORIZED; cognitive goals, curiosity engine, D-04 decision engine, outcome evaluator, non-mutating learning candidates, and `/api/cognitive` routes verified.
+- WP7–WP8: NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
+- Latest backend verification: `npm test` 165 passed, 0 failed; frontend lint/build passed.
 
 ## 17. Next Authorized Task
 

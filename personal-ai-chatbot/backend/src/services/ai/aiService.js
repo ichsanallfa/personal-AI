@@ -13,6 +13,8 @@ import { MockProvider } from "./providers/mockProvider.js";
 import { contextAssembler, isSimpleChatMessage } from "./contextAssembler.js";
 import { reasoningService } from "./reasoningService.js";
 import { proposalValidator } from "./proposalValidator.js";
+import { curiosityEngine } from "../cognitive/curiosityEngine.js";
+import { decisionEngine } from "../cognitive/decisionEngine.js";
 import { vtubeService } from "../vtube/vtubeService.js";
 
 class AIService {
@@ -215,7 +217,26 @@ ATURAN WAJIB:
         try {
           const candidate = reasoningService.createProposal(assembled, { hypothesis: `User asks: ${message}`, evidenceIds: assembled.metadata.availableEvidenceIds });
           const validation = proposalValidator.validate(candidate, assembled);
-          if (validation.valid) assembled.metadata.proposal = validation.proposal;
+          if (validation.valid) {
+            assembled.metadata.proposal = validation.proposal;
+            if (validation.proposal.missingEvidence) {
+              const curiosity = curiosityEngine.proposeQuestion({
+                assembledContext: assembled,
+                reasoningProposal: validation.proposal,
+              });
+              if (curiosity.accepted) assembled.metadata.curiosity = curiosity.proposal;
+            }
+            assembled.metadata.decision = decisionEngine.createDecision({
+              ownerId: userId,
+              traceId: assembled.metadata.traceId,
+              selectedOption: "respond_with_grounded_context",
+              alternatives: ["respond_with_grounded_context", "ask_clarification"],
+              evidenceIds: validation.proposal.evidenceIds,
+              allowedFallbackIds: assembled.metadata.availableEvidenceIds,
+              actionType: "read_only",
+              expectedOutcome: { responseGenerated: true },
+            });
+          }
         } catch (error) {
           logger.warn(`Reasoning proposal rejected; continuing without proposal: ${error.message}`);
         }

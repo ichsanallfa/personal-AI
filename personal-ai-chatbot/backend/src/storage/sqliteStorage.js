@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { PROJECT_ROOT } from "../config/paths.js";
 import { ensureRuntimeSchema } from "../services/runtime/runtimeSchema.js";
+import { ensureCognitiveSchema } from "../services/cognitive/cognitiveSchema.js";
 
 const runtimeDir = process.env.RUNTIME_DIR
   ? path.resolve(process.cwd(), process.env.RUNTIME_DIR)
@@ -23,6 +24,7 @@ db.exec(`
   );
 `);
 ensureRuntimeSchema(db);
+ensureCognitiveSchema(db);
 
 export const readDocument = (key, defaultValue) => {
   const row = db.prepare("SELECT value FROM documents WHERE key = ?").get(key);

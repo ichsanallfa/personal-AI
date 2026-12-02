@@ -21,6 +21,7 @@ import ttsRoutes from "./routes/tts.routes.js";
 import osuRoutes from "./routes/osu.routes.js";
 import proactiveRoutes from "./routes/proactive.routes.js";
 import runtimeRoutes from "./routes/runtime.routes.js";
+import cognitiveRoutes from "./routes/cognitive.routes.js";
 
 /**
  * Initialise the Express application with common middlewares.
@@ -53,6 +54,7 @@ app.use("/api/tts", ttsRoutes);
 app.use("/api/game/osu", osuRoutes);
 app.use("/api/proactive", proactiveRoutes);
 app.use("/api/runtime", runtimeRoutes);
+app.use("/api/cognitive", cognitiveRoutes);
 
 // Backward Compatibility for Legacy /chat Endpoint
 app.use("/chat", chatRoutes);
