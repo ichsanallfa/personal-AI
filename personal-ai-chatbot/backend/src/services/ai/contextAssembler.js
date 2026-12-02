@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { buildLucyPersonaPriorityBlock } from "../../config/constants.js";
 
 const DEFAULT_BUDGET = Object.freeze({ memories: 2400, history: 3000, turns: 6 });
 const SIMPLE_MESSAGE = /^(?:hi|hello|hey|halo|hai|pagi|siang|sore|malam|assalamualaikum|apa kabar|makasih|terima kasih|thanks|oke|ok|sip)[.!?\s]*$/i;
@@ -13,8 +14,11 @@ export class ContextAssembler {
     this.budget = { ...DEFAULT_BUDGET, ...budget };
   }
 
-  assemble({ ownerId, message, chatHistory = [], systemPrompt, memories = [], metadata = {} }) {
+  assemble({ ownerId, message, chatHistory = [], systemPrompt, memories = [], coreMemory = null, personaSpec = null, metadata = {} }) {
     if (typeof ownerId !== "string" || !ownerId) throw new TypeError("ownerId is required");
+    const priority1Persona = typeof personaSpec === "string" && personaSpec.trim()
+      ? personaSpec
+      : buildLucyPersonaPriorityBlock(coreMemory);
     const ownedMemories = this.memory
       ? this.memory.getUserMemory(ownerId).items
       : memories.filter((item) => item.ownerId === undefined || item.ownerId === ownerId);
@@ -40,10 +44,23 @@ export class ContextAssembler {
     }
     const availableEvidenceIds = selectedMemories.flatMap((item) => Array.isArray(item.evidenceIds) ? item.evidenceIds : item.id ? [item.id] : []);
     return {
+      persona: priority1Persona,
       policy: systemPrompt,
       history: selectedHistory,
       memories: selectedMemories,
-      metadata: { traceId: randomUUID(), ownerId, assembledAt: new Date().toISOString(), isSimpleChat: Boolean(metadata.simpleChat), availableEvidenceIds, ...metadata },
+      prioritySections: [
+        { priority: 1, key: "persona", locked: true, content: priority1Persona },
+        { priority: 2, key: "policy", locked: true, content: systemPrompt },
+      ],
+      metadata: {
+        traceId: randomUUID(),
+        ownerId,
+        assembledAt: new Date().toISOString(),
+        isSimpleChat: Boolean(metadata.simpleChat),
+        priority1Locked: true,
+        availableEvidenceIds,
+        ...metadata,
+      },
     };
   }
 }

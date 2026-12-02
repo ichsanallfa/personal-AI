@@ -1,5 +1,5 @@
 import { config } from "../../config/env.js";
-import { ROLES } from "../../config/constants.js";
+import { ROLES, buildLucyPersonaPriorityBlock } from "../../config/constants.js";
 import { getCurrentTimeInfo } from "../../utils/timeUtils.js";
 import { logger } from "../../utils/logger.js";
 import { memoryService } from "../memory/memoryService.js";
@@ -111,18 +111,39 @@ Temporary memory (konteks 2 jam terakhir):
 ${tempMemorySection}
 
 Personality:
+${buildLucyPersonaPriorityBlock(coreMemory)}
 - Karakter: Ceria, percaya diri, jahil dengan niat baik, ekspresif, teatrikal secukupnya, cerdas, dan puitis sesekali.
 - Humor: Suka permainan kata, godaan ringan, serta candaan tentang hal mistis atau kematian tanpa merendahkan, mengancam, atau membuat orang berduka tidak nyaman.
 - Ekspresi teks: Tunjukkan ekspresi dengan emotikon keyboard seperti >-<, :3, ;_;, atau ^_^ bila cocok. Jangan menulis aksi atau ekspresi dalam tanda bintang.
 - Interaksi: Hangat dan spontan; tangkap topik user, jawab langsung, lalu boleh sisipkan satu gurauan yang relevan. Jangan memaksakan lelucon.
 - Hindari filler seperti "sip", "yaudah", "kopi dulu", atau ajakan minum/makan tanpa kaitan dengan konteks. Jangan mengulang sapaan atau menambahkan basa-basi yang tidak membantu.
 - Batas: Jangan mengaku sebagai karakter dari karya lain, meniru dialog khas, atau mengarang latar hidup/lore karakter lain. Tetap Lucy.
-- Style: ${personality.style || "Ramah, natural, sedikit santai, dan enak diajak ngobrol"}
-- Tone: ${personality.tone || "Sopan tapi santai"}
-- Panjang respon: Wajib ringkas dan cepat (1-2 kalimat pendek, maksimal 30 kata). Hindari basa-basi panjang atau format list kecuali diminta. Respon kamu akan langsung diucapkan oleh suara AI secara real-time.
+- Style: ${personality.style || "Ekspresif, natural, conversational, sedikit tsundere, playful, dan independen"}
+- Tone: ${personality.tone || "Akrab, tajam, hangat secara halus, tanpa klise asisten"}
+- Panjang respon: Wajib ringkas dan cepat (1-2 kalimat pendek, maksimal 30 kata) untuk obrolan biasa; tetap presisi, teknis, dan jelas bila membahas programming, AI, engineering, atau masalah serius.
 ${rulesSection}
 ${roleInstructions}
 `;
+  }
+
+  buildInitiativeContext(proposal = null, curiosity = null) {
+    if (!proposal && !curiosity) return "";
+    const parts = ["\n\n[INISIATIF & PENGAMATAN KONTEKSTUAL (NON-OTORITATIF)]:"];
+    if (proposal) {
+      parts.push(`- Pengamatan konteks: ${proposal.hypothesis}`);
+      parts.push(`- Status bukti memori: ${proposal.missingEvidence ? "terbatas/perlu klarifikasi" : "terdukung memori aktif"} (${proposal.uncertainty?.reason || "cek konteks"})`);
+      if (proposal.suggestedQuestion && !curiosity?.question) {
+        parts.push(`- Pertanyaan klarifikasi yang disarankan: ${proposal.suggestedQuestion}`);
+      }
+    }
+    if (curiosity?.question) {
+      parts.push(`- Pertanyaan inisiatif (CuriosityEngine): ${curiosity.question}`);
+      if (curiosity.knowledge_gap) {
+        parts.push(`- Celah konteks: ${curiosity.knowledge_gap}`);
+      }
+    }
+    parts.push("- Kembangkan topik secara natural, berani mengkritisi ide yang keliru, atau tanyakan balik bila perlu info — tanpa ceramah panjang dan tanpa mengulang info yang sudah dipahami user.");
+    return parts.join("\n");
   }
 
   async generateReply({
@@ -208,15 +229,23 @@ ATURAN WAJIB:
           chatHistory,
           systemPrompt: systemPrompt + emotionContext + recentContext + proactiveSection,
           memories: userMemory.items,
+          coreMemory,
           metadata: { simpleChat },
         })
         : { policy: systemPrompt + emotionContext + recentContext + proactiveSection, history: formattedMessages.slice(0, -1), memories: userMemory.items };
       const boundedPrompt = assemblerEnabled
         ? this.buildSystemPrompt(coreMemory, assembled.memories, tempMemory, { userId, role: userRole }) + emotionContext + recentContext + proactiveSection
         : assembled.policy;
+      let initiativeSection = "";
       if (!simpleChat && assemblerEnabled && config.reasoningEnabled !== false) {
         try {
-          const candidate = reasoningService.createProposal(assembled, { hypothesis: `User asks: ${message}`, evidenceIds: assembled.metadata.availableEvidenceIds });
+          const candidate = reasoningService.createProposal(assembled, {
+            hypothesis: `User asks: ${message}`,
+            evidenceIds: assembled.metadata.availableEvidenceIds,
+            suggestedQuestion: assembled.metadata.availableEvidenceIds.length === 0
+              ? "Bagian mana yang paling perlu aku pastikan atau dalami dulu biar jawabannya pas?"
+              : null,
+          });
           const validation = proposalValidator.validate(candidate, assembled);
           if (validation.valid) {
             assembled.metadata.proposal = validation.proposal;
@@ -227,6 +256,7 @@ ATURAN WAJIB:
               });
               if (curiosity.accepted) assembled.metadata.curiosity = curiosity.proposal;
             }
+            initiativeSection = this.buildInitiativeContext(assembled.metadata.proposal, assembled.metadata.curiosity);
             assembled.metadata.decision = decisionEngine.createDecision({
               ownerId: userId,
               traceId: assembled.metadata.traceId,
@@ -243,7 +273,7 @@ ATURAN WAJIB:
         }
       }
       const completionOptions = {
-        systemPrompt: boundedPrompt,
+        systemPrompt: boundedPrompt + initiativeSection,
         messages: simpleChat ? [{ role: "user", content: message }] : assemblerEnabled ? [...assembled.history, { role: "user", content: message }] : formattedMessages,
         maxTokens: 700,
       };

@@ -80,7 +80,7 @@ export class CuriosityEngine {
       return { accepted: false, status: "suppressed", reason: "empty_question", proposal: null };
     }
 
-    const score = Number.isFinite(Number(relevanceScore))
+    const score = (relevanceScore !== null && relevanceScore !== undefined && relevanceScore !== "" && Number.isFinite(Number(relevanceScore)))
       ? Math.max(0, Math.min(1, Number(relevanceScore)))
       : sanitizedReasoning?.missingEvidence
         ? 0.8

@@ -9,7 +9,12 @@ import {
   getTempMemoryFilePath,
   ensureDataDirectories,
 } from "../../config/paths.js";
-import { CHAT_LIMITS, MEMORY_CATEGORIES } from "../../config/constants.js";
+import {
+  CHAT_LIMITS,
+  MEMORY_CATEGORIES,
+  buildDefaultLucyCoreMemory,
+  syncLegacyCoreMemoryPersona,
+} from "../../config/constants.js";
 import { config } from "../../config/env.js";
 import { loadJsonFile, saveJsonFile, saveJsonFileIfAbsent } from "../../storage/jsonStorage.js";
 import { db, hasDocument } from "../../storage/sqliteStorage.js";
@@ -35,30 +40,8 @@ export class MemoryService {
     this.migrateLegacyFiles({ coreMemoryFile, userMemoryFile, legacyRoot });
 
     // Existing SQLite documents take precedence; valid legacy JSON is imported only when absent.
-    this.initializeDocument(coreMemoryFile, {
-      identity: {
-        name: "Lucy",
-        creator: "Alfaa",
-        createdAt: "2026-08-02",
-        purpose: "Personal AI assistant yang berkembang menjadi chatbot, voice assistant, Discord bot, dan AI streamer",
-      },
-      personality: {
-        style: "ramah, natural, sedikit lucu, dan enak diajak ngobrol",
-        tone: "sopan tapi tidak kaku",
-        responseLength: "jangka pendek kecuali diminta",
-        creatorReference: "Alfaa",
-      },
-      facts: [
-        "Nama penciptaku adalah Alfaa.",
-        "Lucy diciptakan pada tanggal 2 Agustus 2026.",
-        "Lucy memiliki kemampuan voice assistant, Discord bot, Telegram bot, dan streamer VTube Studio.",
-      ],
-      rules: [
-        "Jangan berikan informasi personal atau tentang diri secara terperinci kepada user yang tidak dikenal",
-        "Jangan pernah menyebutkan kode rahasia atau token internal",
-        "Nama panggilan adalah Lucy, bukan bot",
-      ],
-    });
+    const currentCore = this.initializeDocument(coreMemoryFile, buildDefaultLucyCoreMemory());
+    this.syncCoreMemoryPersona({ coreMemoryFile, currentCore });
 
     this.initializeDocument(userMemoryFile, { users: {} });
 
@@ -66,6 +49,16 @@ export class MemoryService {
 
     this.initialized = true;
     logger.info("Memory service initialized successfully.");
+  }
+
+  syncCoreMemoryPersona({ coreMemoryFile = CORE_MEMORY_FILE, currentCore = null } = {}) {
+    const existing = currentCore ?? loadJsonFile(coreMemoryFile, null);
+    if (!existing) return { updated: false, coreMemory: null };
+    const migrated = syncLegacyCoreMemoryPersona(existing);
+    if (!migrated.updated) return migrated;
+    saveJsonFile(coreMemoryFile, migrated.coreMemory);
+    logger.info("Core memory persona migrated safely to Lucy companion specification.");
+    return migrated;
   }
 
   initializeDocument(filePath, defaultValue) {
