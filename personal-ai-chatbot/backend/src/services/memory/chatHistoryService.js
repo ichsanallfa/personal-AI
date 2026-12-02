@@ -48,6 +48,22 @@ class ChatHistoryService {
     return updated;
   }
 
+  appendDeliveryMessage(userId, assistantMessage, { deliveryId, status }) {
+    this.load();
+    const current = this.getHistory(userId);
+    const existingIndex = current.findIndex((turn) => turn.deliveryId === deliveryId);
+    const entry = { role: "assistant", content: assistantMessage, timestamp: Date.now(), isProactive: true, deliveryId, deliveryStatus: status };
+    const updated = existingIndex < 0
+      ? [...current, entry].slice(-CHAT_LIMITS.MAX_HISTORY_TURNS)
+      : current.map((turn, index) => index === existingIndex ? { ...turn, ...entry } : turn);
+    this.inMemoryHistories.set(userId, updated);
+    const sessionData = loadJsonFile(SESSION_MEMORY_FILE, { users: {} });
+    sessionData.users ||= {};
+    sessionData.users[userId] = { conversations: updated, lastUpdated: Date.now() };
+    saveJsonFileQueued(SESSION_MEMORY_FILE, sessionData);
+    return updated;
+  }
+
   appendAssistantMessage(userId, assistantMessage) {
     this.load();
     const current = this.getHistory(userId);

@@ -3,7 +3,7 @@
 **Revision date:** 2026-11-27 (Cycle 19)
 **Mode:** Final design consolidation; no implementation authorization
 **Authority:** Owner-accepted Phases 0 and Steps 1–5; current code determines implementation; this specification determines proposed Phase 2 blueprint only after owner acceptance.
-**Current status (2026-11-30):** WP0 COMPLETED. WP1 COMPLETED — OWNER AUTHORIZED; Alternative B; no denormalized text snapshot. WP2–WP6 NOT AUTHORIZED. D-14 OWNER DEFERRED; no deletion/sanitization behavior implemented. See current governance status in §15–16; older references below remain historical blueprint/revision snapshots.
+**Current status (2026-11-30):** WP0–WP4 COMPLETED; WP5–WP6 NOT AUTHORIZED. WP4 verification: backend tests 155/155 pass; frontend lint/build pass. D-14 OWNER DEFERRED; no deletion/sanitization behavior implemented. Historical authorization snapshots below remain historical.
 
 ## 1. Authority, Status, and Evidence Rules
 
@@ -91,10 +91,11 @@ Backend owns identity, policy, context, memory, authoritative state, validation,
 | WP1 | COMPLETED — OWNER AUTHORIZED; Alternative B; no denormalized snapshot; five structures, migration, repository/parity verified (2026-11-30) |
 | WP2 | COMPLETED — OWNER AUTHORIZED; context assembler, budgets, simple-chat path, feature-flag rollback (141/141 backend tests) |
 | WP3 | COMPLETED — OWNER AUTHORIZED; typed trace context, non-authoritative proposals, schema/evidence validation |
-| WP4–WP6 | NOT AUTHORIZED |
+| WP4 | COMPLETED — OWNER AUTHORIZED; durable adapter latch, D-09 fail-closed retry, atomic SQLite reminders (155/155 backend tests) |
+| WP5–WP6 | NOT AUTHORIZED |
 | Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — deletion/sanitization prohibited absent further owner disposition |
-| Phase 2 — Implementation | WP0–WP3 COMPLETED; WP4–WP6 NOT AUTHORIZED |
+| Phase 2 — Implementation | WP0–WP4 COMPLETED; WP5–WP6 NOT AUTHORIZED |
 
 R14A–R14E files do not exist in docs/.  The claim that R14E reported 96 tests passed, 0 failed, `NODE_EXIT_CODE=0` is traceable only to project context and is UNVERIFIED from docs/; it was not re-run for Step 6.
 

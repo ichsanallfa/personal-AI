@@ -88,7 +88,7 @@ test("Telegram success and failure are stored per channel; only accepted updates
   });
   const outcomes = await service.processDispatches([telegram, discord], { recheckPolicy: false });
   assert.equal(outcomes.telegram.status, "accepted");
-  assert.equal(outcomes.discord.status, "pending");
+  assert.equal(outcomes.discord.status, "unknown");
   assert.deepEqual(dispatches.sort(), ["discord", "telegram"]);
 });
 
@@ -288,18 +288,18 @@ test("retry policy: only failed channel is retried, accepted channel is untouche
   assert.equal(due.length, 1);
   assert.equal(due[0].channel, "discord");
 
-  // Simulate retrying up to max attempts (attempt_count = 5)
-  for (let attempt = 2; attempt <= 5; attempt++) {
+  // Simulate retrying up to max attempts (attempt_count = 3)
+  for (let attempt = 2; attempt <= 3; attempt++) {
     const claim = proactiveOutbox.claimById(dcDispatch.dispatch_id, worker, Date.now() + 60_000 * attempt);
     assert.ok(claim, `Attempt ${attempt} should be claimable`);
     assert.equal(claim.attempt_count, attempt);
     proactiveOutbox.markFailed(claim, worker, "econnreset", true, Date.now() + 60_000 * attempt);
   }
 
-  // After 5 attempts, discord status must be terminal 'failed'
+  // After 3 attempts, discord status must be terminal 'failed'
   const finalDc = proactiveOutbox.getDispatch(dcDispatch.dispatch_id);
   assert.equal(finalDc.status, "failed");
-  assert.equal(finalDc.attempt_count, 5);
+  assert.equal(finalDc.attempt_count, 3);
 
   // Tg must remain 'accepted'
   const finalTg = proactiveOutbox.getDispatch(tgDispatch.dispatch_id);
@@ -405,7 +405,8 @@ test("migration: concurrent startup simulated race condition tolerates duplicate
   const simulatedDb = {
     _cols: [{ name: "dispatch_id" }],
     exec(sql) {
-      if (sql.includes("ALTER TABLE")) {
+      if (sql.includes("CREATE TABLE IF NOT EXISTS proactive_dispatches")) return;
+      if (sql.includes("counter_applied")) {
         // Simulate race: another concurrent process just added the column right now
         this._cols.push({ name: "counter_applied" });
         const err = new Error("duplicate column name: counter_applied");
@@ -413,6 +414,8 @@ test("migration: concurrent startup simulated race condition tolerates duplicate
         err.code = "SQLITE_ERROR";
         throw err;
       }
+      if (sql.includes("generation")) this._cols.push({ name: "generation" });
+      if (sql.includes("delivery_status")) this._cols.push({ name: "delivery_status" });
     },
     pragma(param) {
       if (param.includes("table_info")) return this._cols;

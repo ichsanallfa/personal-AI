@@ -11,7 +11,9 @@ import { removeStageDirections } from "./responseText.js";
 import { identityService } from "../auth/identityService.js";
 import { aiService } from "./aiService.js";
 import { logger } from "../../utils/logger.js";
-import { proactiveOutbox, normalizeCounter } from "./proactiveOutbox.js";
+import { proactiveOutbox, normalizeCounter, MAX_ATTEMPTS } from "./proactiveOutbox.js";
+import { OutboundDeliveryAdapter } from "./outboundDeliveryAdapter.js";
+import { db } from "../../storage/sqliteStorage.js";
 import axios from "axios";
 import { randomUUID } from "crypto";
 
@@ -120,7 +122,7 @@ export const isWithinQuietHours = (wibHour, start = 23, end = 7) => {
 };
 
 export class ProactiveThoughtService {
-  constructor({ transport = null, ownerKey = null, outbox = null } = {}) {
+  constructor({ transport = null, ownerKey = null, outbox = null, deliveryAdapter = null } = {}) {
     this.enabled = true;
     this.intervalHandle = null;
     // Keep service creation distinct from owner activity; otherwise startup falsely resets idle timer.
@@ -156,6 +158,10 @@ export class ProactiveThoughtService {
     this.ownerKey = ownerKey || (process.env.NODE_ENV === "test" ? randomUUID() : this.targetUserId);
     this.testMode = process.env.NODE_ENV === "test";
     this.transport = transport;
+    this.deliveryAdapter = deliveryAdapter || new OutboundDeliveryAdapter(outbox?.db || db, {
+      telegram: (payload) => transport ? transport(payload.dispatch) : this.sendChannel(payload.dispatch),
+      discord: (payload) => transport ? transport(payload.dispatch) : this.sendChannel(payload.dispatch),
+    });
     this.workerId = randomUUID();
     this.outbox = outbox || proactiveOutbox;
     this.isShuttingDown = false;
@@ -514,23 +520,23 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang sesuai kondisi (ma
     this.outbox.updateThoughtState(this.ownerKey, { message: thoughtText, at: this.lastProactiveAt });
     this.rememberProactiveText(thoughtText);
 
-    // 1. Record in Lucy's chat history for owner
-    chatHistoryService.appendAssistantMessage(this.targetUserId, thoughtText);
-
-    // 2. Dispatch to In-App Web Notification
-    reminderDispatcher.inAppNotifications.set(this.targetUserId, [
-      ...(reminderDispatcher.getInAppNotifications(this.targetUserId)),
-      {
-        id: `proactive_${Date.now()}`,
-        message: `💬 Lucy: "${thoughtText}"`,
-        timestamp: Date.now(),
-        type: "proactive",
-        stage: currentStage,
-      },
-    ]);
-
     // Web notification remains separate and is not counted as channel acceptance.
     this.lastChannelDispatches = await this.dispatchToPlatforms(thoughtText, platform || this.targetPlatform, dispatches) || {};
+    const statuses = Object.values(this.lastChannelDispatches).map(({ status }) => status);
+    const deliveryStatus = statuses.includes("accepted")
+      ? "delivered"
+      : statuses.includes("unknown")
+        ? "unknown"
+        : statuses.includes("pending")
+          ? "pending"
+          : "failed";
+    chatHistoryService.appendDeliveryMessage(this.targetUserId, `💬 Lucy: "${thoughtText}"`, {
+      deliveryId: dispatches[0]?.thought_id || dispatches[0]?.dispatch_id,
+      status: deliveryStatus,
+    });
+    for (const row of dispatches) {
+      this.deliveryAdapter.upsertNotification({ occurrenceId: row.dispatch_id, userId: this.targetUserId, message: `💬 Lucy: "${thoughtText}"`, status: deliveryStatus });
+    }
     this.lastDispatchSucceeded = Object.values(this.lastChannelDispatches).some(({ status }) => status === "accepted");
     const anyChannelAccepted = Object.values(this.lastChannelDispatches).some(({ status }) => status === "accepted");
 
@@ -600,6 +606,7 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang sesuai kondisi (ma
       if (!dispatch) break;
       let accepted = false;
       let failure = null;
+      let attempt = null;
       try {
         const persistedState = this.outbox.loadState(this.ownerKey, {
           enabled: this.enabled,
@@ -613,7 +620,23 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang sesuai kondisi (ma
           results[dispatch.channel] = { status: "failed", dispatchId: dispatch.dispatch_id };
           continue;
         }
-        accepted = await this.sendChannel(dispatch) === ACCEPTED;
+        attempt = this.deliveryAdapter.armAndStart({ occurrenceId: dispatch.dispatch_id, generation: dispatch.generation || 0, payload: dispatch.content });
+        try {
+          const sent = await this.deliveryAdapter.handoff(attempt, dispatch.channel, { dispatch });
+          accepted = sent === ACCEPTED || sent === true;
+          if (!accepted) failure = Object.assign(new Error("transport_unconfirmed"), { retryable: false, handedOff: true });
+          this.deliveryAdapter.finish(attempt.attemptId, accepted ? "completed" : "unknown");
+        } catch (error) {
+          if (error?.handedOff === false) {
+            if (!this.deliveryAdapter.rejectBeforeHandoff(attempt.attemptId, error)) {
+              this.deliveryAdapter.finish(attempt.attemptId, "failed");
+            }
+            error.retryAfterMs = Number(error.retryAfterMs || 0);
+          } else {
+            this.deliveryAdapter.finish(attempt.attemptId, "unknown");
+          }
+          throw error;
+        }
         if (!accepted) failure = Object.assign(new Error("transport_unconfirmed"), { retryable: false });
       } catch (error) {
         failure = error;
@@ -639,8 +662,13 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang sesuai kondisi (ma
         this.currentCooldownMs = acceptedState.currentCooldownMs;
         results[dispatch.channel] = { status: "accepted", dispatchId: dispatch.dispatch_id, acceptedAt: now };
       } else {
-        const code = this.classifyTransportError(failure);
-        this.outbox.markFailed(dispatch, this.workerId, code, this.isRetryableError(failure));
+        const code = failure?.handedOff === false ? this.classifyTransportError(failure) : failure ? "delivery_unknown" : this.classifyTransportError(failure);
+        const retryAfterMs = Number(failure?.retryAfterMs || 0);
+        if (failure?.handedOff === false && this.isRetryableError(failure) && this.deliveryAdapter.reserveSafeRetry({ attempt, attemptNumber: dispatch.attempt_count, retryAfterMs, maxAttempts: MAX_ATTEMPTS })) {
+          this.outbox.markFailed(dispatch, this.workerId, code, dispatch.attempt_count < MAX_ATTEMPTS, Date.now(), retryAfterMs);
+        } else {
+          this.outbox.markFailed(dispatch, this.workerId, code, false, Date.now(), retryAfterMs);
+        }
         const latest = this.outbox.getDispatch(dispatch.dispatch_id);
         if (latest?.status === "failed") {
           this.outbox.undoUnansweredThought(this.ownerKey, dispatch.thought_id);
@@ -650,7 +678,7 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang sesuai kondisi (ma
             this.nextEligibleAt = state.nextEligibleAt;
           }
         }
-        results[dispatch.channel] = { status: dispatch.attempt_count >= 5 ? "failed" : "pending", dispatchId: dispatch.dispatch_id, errorCode: code };
+        results[dispatch.channel] = { status: latest?.delivery_status || latest?.status || "failed", dispatchId: dispatch.dispatch_id, errorCode: code };
       }
     }
     if (initialDispatches?.length) {

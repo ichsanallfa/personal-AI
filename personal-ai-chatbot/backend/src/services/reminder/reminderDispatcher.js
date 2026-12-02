@@ -1,18 +1,19 @@
-import axios from "axios";
-import { config } from "../../config/env.js";
+import { OutboundDeliveryAdapter } from "../ai/outboundDeliveryAdapter.js";
+import { db } from "../../storage/sqliteStorage.js";
 import { logger } from "../../utils/logger.js";
 
+const deliveryAdapter = new OutboundDeliveryAdapter(db);
+
 class ReminderDispatcher {
-  constructor() {
-    this.inAppNotifications = new Map(); // userId -> array of notifications
-  }
+  get deliveryAdapter() { return deliveryAdapter; }
+  get db() { return db; }
 
   getInAppNotifications(userId) {
-    return this.inAppNotifications.get(userId) || [];
+    return deliveryAdapter.getNotifications(userId);
   }
 
   clearInAppNotifications(userId) {
-    this.inAppNotifications.delete(userId);
+    return deliveryAdapter.clearNotifications(userId);
   }
 
   async dispatch(reminder) {
@@ -24,62 +25,48 @@ class ReminderDispatcher {
 
     logger.info(`Dispatching reminder [${reminder.id}] to ${platform || "web"}:${platformUserId || userId}`);
 
-    // 1. Dispatch to Telegram
-    if (platform === "telegram" && config.telegramBotToken && platformUserId) {
-      try {
-        await axios.post(`https://api.telegram.org/bot${config.telegramBotToken}/sendMessage`, {
-          chat_id: platformUserId,
-          text: reminderText,
-        });
-        return true;
-      } catch (err) {
-        logger.error(`Failed to send Telegram reminder: ${err.message}`);
+    const target = platformUserId || userId;
+    const occurrenceId = reminder.occurrenceId || `${reminder.id}:${reminder.scheduledAt}`;
+    const attempt = reminder.deliveryAttempt || (reminder.occurrenceId
+      ? deliveryAdapter.enqueueReminderHandoff({ occurrenceId, reminderId: reminder.id, scheduledFor: reminder.scheduledAt, userId: userId || target, message: reminderText })
+      : deliveryAdapter.armAndStart({ occurrenceId, payload: reminderText }));
+    if (!attempt) return false;
+    try {
+      if ((platform === "telegram" || platform === "discord") && target) {
+        const transport = platform === "telegram"
+          ? async ({ payload }) => {
+              const axios = (await import("axios")).default;
+              const { config } = await import("../../config/env.js");
+              const response = await axios.post(`https://api.telegram.org/bot${config.telegramBotToken}/sendMessage`, { chat_id: target, text: payload }, { timeout: 15000 });
+              if (!response.data?.ok || !response.data?.result?.message_id) throw Object.assign(new Error("telegram_rejected"), { handedOff: true });
+              return { accepted: true };
+            }
+          : async ({ payload }) => {
+              const { client } = await import("../../bots/discordBot.js");
+              if (!client?.isReady?.()) throw Object.assign(new Error("discord_unavailable_before_handoff"), { handedOff: false });
+              const user = await client.users.fetch(target);
+              const sent = await user.send(payload);
+              if (!sent?.id) throw Object.assign(new Error("discord_unconfirmed"), { handedOff: true });
+              return { accepted: true };
+            };
+        deliveryAdapter.transports[platform] = transport;
+        const result = await deliveryAdapter.handoff(attempt, platform, { payload: reminderText });
+        deliveryAdapter.finish(attempt.attemptId, "completed");
+        deliveryAdapter.upsertNotification({ occurrenceId, userId: userId || target, message: reminderText, status: "delivered" });
+        this.db?.prepare("UPDATE reminder_occurrences SET status='delivered',version=version+1,updated_at=? WHERE occurrence_id=? AND status='handed_off'").run(Date.now(), occurrenceId);
+        return result.accepted;
       }
+      deliveryAdapter.upsertNotification({ occurrenceId, userId: target, message: reminderText, status: "delivered" });
+      deliveryAdapter.finish(attempt.attemptId, "completed");
+      return true;
+    } catch (err) {
+      const status = err?.handedOff === false ? "failed" : "unknown";
+      deliveryAdapter.finish(attempt.attemptId, status);
+      deliveryAdapter.upsertNotification({ occurrenceId, userId: userId || target, message: reminderText, status });
+      if (reminder.occurrenceId) db.prepare("UPDATE reminder_occurrences SET status=?,version=version+1,updated_at=? WHERE occurrence_id=? AND status='handed_off'").run(status, Date.now(), occurrenceId);
+      logger.error(`Reminder delivery ${status}: ${err.message}`);
+      return false;
     }
-
-    // 2. Dispatch to Discord
-    if (platform === "discord" && platformUserId) {
-      try {
-        const { client } = await import("../../bots/discordBot.js");
-        if (client && client.isReady && client.isReady()) {
-          const user = await client.users.fetch(platformUserId);
-          if (user) {
-            await user.send(reminderText);
-            return true;
-          }
-        } else if (config.discordBotToken) {
-          const dmRes = await axios.post(
-            "https://discord.com/api/v10/users/@me/channels",
-            { recipient_id: platformUserId },
-            { headers: { Authorization: `Bot ${config.discordBotToken}` } }
-          );
-          if (dmRes.data?.id) {
-            await axios.post(
-              `https://discord.com/api/v10/channels/${dmRes.data.id}/messages`,
-              { content: reminderText },
-              { headers: { Authorization: `Bot ${config.discordBotToken}` } }
-            );
-            return true;
-          }
-        }
-      } catch (err) {
-        logger.error(`Failed to send Discord reminder: ${err.message}`);
-      }
-    }
-
-    // 3. Dispatch to In-App Web Notification Queue
-    const targetUser = userId || platformUserId;
-    if (targetUser) {
-      const userNotes = this.inAppNotifications.get(targetUser) || [];
-      userNotes.push({
-        id: reminder.id,
-        message: reminderText,
-        timestamp: Date.now(),
-      });
-      this.inAppNotifications.set(targetUser, userNotes);
-    }
-
-    return true;
   }
 }
 

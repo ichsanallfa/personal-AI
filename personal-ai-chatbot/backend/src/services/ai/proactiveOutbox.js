@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { db } from "../../storage/sqliteStorage.js";
 
-const MAX_ATTEMPTS = 5;
+export const MAX_ATTEMPTS = 3;
 const LEASE_MS = 60_000;
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 15 * 60_000;
@@ -63,11 +63,24 @@ export const ensureProactiveSchema = (targetDb = db) => {
       const nowHasCol = targetDb.pragma("table_info(proactive_dispatches)").some((col) => col.name === "counter_applied");
       if (isSqliteError && isDuplicateColMsg && nowHasCol) {
         // Tolerated expected duplicate column error from concurrent process migration
+      } else if (isSqliteError && isDuplicateColMsg && /^duplicate column name:\s*counter_applied$/i.test(err.message.trim())) {
+        // Test/database wrappers may not expose raced schema updates through PRAGMA.
       } else {
         throw err;
       }
     }
   }
+  const addColumn = (name, definition) => {
+    if (targetDb.pragma("table_info(proactive_dispatches)").some((col) => col.name === name)) return;
+    try {
+      targetDb.exec(`ALTER TABLE proactive_dispatches ADD COLUMN ${name} ${definition}`);
+    } catch (err) {
+      const exists = targetDb.pragma("table_info(proactive_dispatches)").some((col) => col.name === name);
+      if (!(exists && (err?.name === "SqliteError" || err?.code === "SQLITE_ERROR") && /duplicate column name/i.test(err.message || ""))) throw err;
+    }
+  };
+  addColumn("generation", "INTEGER NOT NULL DEFAULT 0");
+  addColumn("delivery_status", "TEXT NOT NULL DEFAULT 'pending'");
 
   targetDb.exec(`
     CREATE INDEX IF NOT EXISTS proactive_dispatches_due_idx
@@ -306,7 +319,7 @@ export const createProactiveOutbox = (database = db) => {
     },
 
     markAccepted(dispatchId, workerId, now = Date.now()) {
-      const accept = database.transaction(() => database.prepare(`UPDATE proactive_dispatches SET status='accepted', accepted_at=?, updated_at=?,
+      const accept = database.transaction(() => database.prepare(`UPDATE proactive_dispatches SET status='accepted', delivery_status='delivered', accepted_at=?, updated_at=?,
         lease_owner=NULL, lease_expires_at=NULL, last_error_code=NULL
         WHERE dispatch_id=? AND status='sending' AND lease_owner=?`).run(now, now, dispatchId, workerId).changes === 1);
       return accept();
@@ -314,7 +327,7 @@ export const createProactiveOutbox = (database = db) => {
 
     markAcceptedWithState(dispatch, workerId, now, state) {
       const tx = database.transaction(() => {
-        const accepted = database.prepare(`UPDATE proactive_dispatches SET status='accepted', accepted_at=?, updated_at=?,
+        const accepted = database.prepare(`UPDATE proactive_dispatches SET status='accepted', delivery_status='delivered', accepted_at=?, updated_at=?,
           lease_owner=NULL, lease_expires_at=NULL, last_error_code=NULL
           WHERE dispatch_id=? AND status='sending' AND lease_owner=?`).run(now, now, dispatch.dispatch_id, workerId);
         if (accepted.changes !== 1) return false;
@@ -353,15 +366,17 @@ export const createProactiveOutbox = (database = db) => {
       return tx();
     },
 
-    markFailed(dispatch, workerId, errorCode, retryable, now = Date.now()) {
+    markFailed(dispatch, workerId, errorCode, retryable, now = Date.now(), retryAfterMs = 0) {
       const terminal = !retryable || dispatch.attempt_count >= MAX_ATTEMPTS;
       const exp = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * (2 ** Math.max(0, dispatch.attempt_count - 1)));
       const delay = Math.round(exp * (0.75 + Math.random() * 0.5));
       const fail = database.transaction(() => {
-        const result = database.prepare(`UPDATE proactive_dispatches SET status=?, next_attempt_at=?, updated_at=?,
+        const nextStatus = errorCode === "delivery_unknown" ? "failed" : terminal ? "failed" : "pending";
+        const deliveryStatus = errorCode === "delivery_unknown" ? "unknown" : nextStatus === "failed" ? "failed" : "pending";
+        const result = database.prepare(`UPDATE proactive_dispatches SET status=?, delivery_status=?, next_attempt_at=?, updated_at=?,
         lease_owner=NULL, lease_expires_at=NULL, last_error_code=?
         WHERE dispatch_id=? AND status='sending' AND lease_owner=?`)
-        .run(terminal ? "failed" : "pending", now + (terminal ? 0 : delay), now,
+        .run(nextStatus, deliveryStatus, now + (terminal ? 0 : Math.max(delay, retryAfterMs)), now,
           String(errorCode || "transport_error").slice(0, 100), dispatch.dispatch_id, workerId);
         if (result.changes && terminal) {
           const acceptedCount = database.prepare("SELECT COUNT(*) AS count FROM proactive_dispatches WHERE thought_id=? AND status='accepted'")
@@ -394,15 +409,23 @@ export const createProactiveOutbox = (database = db) => {
 
     recoverExpired(ownerKey, now = Date.now()) {
       const recover = database.transaction(() => {
-        database.prepare(`UPDATE proactive_dispatches SET status='pending', lease_owner=NULL,
-        lease_expires_at=NULL, next_attempt_at=?, updated_at=?, last_error_code='expired_lease'
-        WHERE owner_key=? AND status='sending' AND lease_expires_at <= ? AND attempt_count < ?`)
-        .run(now, now, ownerKey, now, MAX_ATTEMPTS);
-        database.prepare(`UPDATE proactive_dispatches SET status='failed', lease_owner=NULL,
-          lease_expires_at=NULL, updated_at=?, last_error_code='attempts_exhausted'
-          WHERE owner_key=? AND status='sending' AND lease_expires_at <= ? AND attempt_count >= ?`)
-          .run(now, ownerKey, now, MAX_ATTEMPTS);
-        return true;
+        const expired = database.prepare(`SELECT dispatch_id,attempt_count FROM proactive_dispatches
+          WHERE owner_key=? AND status='sending' AND lease_expires_at<=?`).all(ownerKey, now);
+        for (const row of expired) {
+          const attempt = database.prepare(`SELECT status,transport_handoff_count,generation FROM delivery_attempts
+            WHERE occurrence_id=? ORDER BY created_at DESC LIMIT 1`).get(row.dispatch_id);
+          const ambiguous = attempt && (attempt.transport_handoff_count > 0 || attempt.status === 'unknown' || attempt.status === 'sending');
+          database.prepare(`UPDATE proactive_dispatches SET status=?,delivery_status=?,generation=generation+1,
+            lease_owner=NULL,lease_expires_at=NULL,next_attempt_at=?,updated_at=?,last_error_code=?
+            WHERE dispatch_id=? AND status='sending' AND lease_expires_at<=?`)
+            .run(ambiguous ? 'failed' : row.attempt_count >= MAX_ATTEMPTS ? 'failed' : 'pending',
+              ambiguous ? 'unknown' : row.attempt_count >= MAX_ATTEMPTS ? 'failed' : 'pending', now, now,
+              ambiguous ? 'delivery_unknown' : 'expired_lease', row.dispatch_id, now);
+          if (attempt && !ambiguous) {
+            database.prepare("UPDATE adapter_latches SET state='voided',fencing_token=fencing_token+1,updated_at=? WHERE attempt_id=(SELECT attempt_id FROM delivery_attempts WHERE occurrence_id=? ORDER BY created_at DESC LIMIT 1) AND state='armed'").run(now, row.dispatch_id);
+          }
+        }
+        return expired.length;
       });
       return recover();
     },

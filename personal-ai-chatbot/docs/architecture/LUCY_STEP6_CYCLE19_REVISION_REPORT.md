@@ -710,7 +710,8 @@ All 54 delivery scenarios below are `AUTHORING-AGENT LOGICAL WALKTHROUGH — NOT
 - **WP1:** COMPLETED — OWNER AUTHORIZED (2026-11-30) — Alternative B, no denormalized snapshot; five tables, idempotent catch-up, CRUD parity; `npm test` 137/137; frontend lint/build pass.
 - **WP2:** COMPLETED — OWNER AUTHORIZED; context assembler, deterministic budget, simple-chat path, feature-flag rollback; backend `npm test` 141/141.
 - **WP3:** COMPLETED — OWNER AUTHORIZED; typed trace context, non-authoritative reasoning proposals, and schema/evidence validation implemented.
-- **WP4–WP6:** NOT AUTHORIZED.
+- **WP4:** COMPLETED — OWNER AUTHORIZED; durable adapter latch, D-09 fail-closed retry, and atomic SQLite reminders verified (`155/155` backend tests).
+- **WP5–WP6:** NOT AUTHORIZED.
 - **Gate B:** OWNER ACCEPTED (2026-11-30) — WP1 authorized after WP0 completion.
 - **Decision D-14:** OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 deletion/sanitization scope.
 
@@ -727,7 +728,7 @@ All 54 delivery scenarios below are `AUTHORING-AGENT LOGICAL WALKTHROUGH — NOT
 - **Step 6 acceptance:** OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE (2026-11-29). Current status: WP0 and WP1 COMPLETED; WP2–WP6 NOT AUTHORIZED.
 - **Phase 2 authorization:** WP0 and WP1 COMPLETED (WP1 owner-authorized); WP2–WP6 NOT AUTHORIZED.
 - **Phase 1 — Step 6:** OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in this report
-- **Phase 2 — Implementation:** WP1 COMPLETED (2026-11-30); WP2–WP6 NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
+- **Phase 2 — Implementation (current governance, 2026-11-30):** WP0–WP4 COMPLETED; WP5–WP6 NOT AUTHORIZED. WP4 backend 155/155 tests pass; frontend lint/build pass. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented. Earlier authorization snapshots remain historical.
 
 ---
 
