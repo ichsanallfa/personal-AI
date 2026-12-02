@@ -15,6 +15,7 @@ import { reasoningService } from "./reasoningService.js";
 import { proposalValidator } from "./proposalValidator.js";
 import { curiosityEngine } from "../cognitive/curiosityEngine.js";
 import { decisionEngine } from "../cognitive/decisionEngine.js";
+import { evaluationService } from "../evaluation/evaluationService.js";
 import { vtubeService } from "../vtube/vtubeService.js";
 
 class AIService {
@@ -255,6 +256,22 @@ ATURAN WAJIB:
         generatedReply = await activeProvider.generateCompletion({ ...completionOptions, maxTokens: 350 });
       }
       const reply = removeStageDirections(generatedReply);
+
+      if (!simpleChat && assemblerEnabled && config.reasoningEnabled !== false) {
+        try {
+          evaluationService.recordTrace({
+            ownerId: userId,
+            operationType: "cognitive_chat",
+            assembledContext: assembled,
+            proposal: assembled.metadata?.proposal || null,
+            decision: assembled.metadata?.decision || null,
+            responseText: reply,
+            tracePayload: { contextTraceId: assembled.metadata?.traceId },
+          });
+        } catch (evalErr) {
+          logger.warn(`Evaluation trace recording skipped: ${evalErr.message}`);
+        }
+      }
 
       return {
         reply,

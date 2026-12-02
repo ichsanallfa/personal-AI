@@ -3,7 +3,7 @@
 **Revision date:** 2026-11-27 (Cycle 19)
 **Mode:** Final design consolidation; no implementation authorization
 **Authority:** Owner-accepted Phases 0 and Steps 1–5; current code determines implementation; this specification determines proposed Phase 2 blueprint only after owner acceptance.
-**Current status (2026-12-02):** WP0–WP6 COMPLETED; WP7–WP8 NOT AUTHORIZED. WP6 verification: backend tests 165/165 pass; frontend lint/build pass. D-14 OWNER DEFERRED; no deletion/sanitization behavior implemented. Historical authorization snapshots below remain historical.
+**Current status (2026-12-02):** WP0–WP7 COMPLETED; WP8 NOT AUTHORIZED. WP7 verification: backend tests 171/171 pass; frontend lint/build pass. D-14 OWNER DEFERRED; no deletion/sanitization behavior implemented. Historical authorization snapshots below remain historical.
 
 ## 1. Authority, Status, and Evidence Rules
 
@@ -94,10 +94,11 @@ Backend owns identity, policy, context, memory, authoritative state, validation,
 | WP4 | COMPLETED — OWNER AUTHORIZED; durable adapter latch, D-09 fail-closed retry, atomic SQLite reminders (155/155 backend tests) |
 | WP5 | COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery (160/160 backend tests) |
 | WP6 | COMPLETED — OWNER AUTHORIZED; cognitive goals, curiosity engine, D-04 decision engine, outcome evaluator, non-mutating learning candidates, and `/api/cognitive` routes (165/165 backend tests) |
-| WP7–WP8 | NOT AUTHORIZED |
+| WP7 | COMPLETED — OWNER AUTHORIZED; K1–K8 evaluation/trace redaction (D-10), evidence-backed reflection manager, controlled self-improvement sandbox/approval/rollback, and `/api/evaluation` routes (171/171 backend tests) |
+| WP8 | NOT AUTHORIZED |
 | Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — deletion/sanitization prohibited absent further owner disposition |
-| Phase 2 — Implementation | WP0–WP6 COMPLETED; WP7–WP8 NOT AUTHORIZED |
+| Phase 2 — Implementation | WP0–WP7 COMPLETED; WP8 NOT AUTHORIZED |
 
 R14A–R14E files do not exist in docs/.  The claim that R14E reported 96 tests passed, 0 failed, `NODE_EXIT_CODE=0` is traceable only to project context and is UNVERIFIED from docs/; it was not re-run for Step 6.
 

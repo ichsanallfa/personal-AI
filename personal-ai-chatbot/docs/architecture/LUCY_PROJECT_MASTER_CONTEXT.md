@@ -320,10 +320,11 @@ Cycle 19 verification limits concern proposal areas outside WP1 and remain histo
 | WP4 | COMPLETED — OWNER AUTHORIZED; durable adapter latch, D-09 fail-closed retry, atomic SQLite reminders (155/155 backend tests) |
 | WP5 | COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery (160/160 backend tests) |
 | WP6 | COMPLETED — OWNER AUTHORIZED; cognitive goals, curiosity engine, D-04 decision engine, outcome evaluator, non-mutating learning candidates, and `/api/cognitive` routes (165/165 backend tests) |
-| WP7–WP8 | NOT AUTHORIZED |
+| WP7 | COMPLETED — OWNER AUTHORIZED; K1–K8 evaluation/trace redaction (D-10), evidence-backed reflection manager, controlled self-improvement sandbox/approval/rollback, and `/api/evaluation` routes (171/171 backend tests) |
+| WP8 | NOT AUTHORIZED |
 | Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — no deletion/sanitization implementation |
-| Phase 2 — Implementation | WP0–WP6 COMPLETED; WP7–WP8 NOT AUTHORIZED |
+| Phase 2 — Implementation | WP0–WP7 COMPLETED; WP8 NOT AUTHORIZED |
 
 These are owner statuses supplied in the project task context. This document does not grant or infer acceptance.
 
@@ -369,8 +370,9 @@ Do not silently expand scope or treat deferred work as resolved.
 - WP4: COMPLETED — OWNER AUTHORIZED; durable adapter latch, D-09 fail-closed retry, atomic SQLite reminders verified.
 - WP5: COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery verified.
 - WP6: COMPLETED — OWNER AUTHORIZED; cognitive goals, curiosity engine, D-04 decision engine, outcome evaluator, non-mutating learning candidates, and `/api/cognitive` routes verified.
-- WP7–WP8: NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
-- Latest backend verification: `npm test` 165 passed, 0 failed; frontend lint/build passed.
+- WP7: COMPLETED — OWNER AUTHORIZED; K1–K8 evaluation/trace redaction (D-10), evidence-backed reflection manager, controlled self-improvement sandbox/approval/rollback, and `/api/evaluation` routes verified.
+- WP8: NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
+- Latest backend verification: `npm test` 171 passed, 0 failed; frontend lint/build passed.
 
 ## 17. Next Authorized Task
 
