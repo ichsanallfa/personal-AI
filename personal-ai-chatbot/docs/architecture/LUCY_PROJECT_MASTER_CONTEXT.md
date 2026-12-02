@@ -318,10 +318,11 @@ Cycle 19 verification limits concern proposal areas outside WP1 and remain histo
 | WP2 | COMPLETED — OWNER AUTHORIZED; context assembler, budget, simple-chat path, feature-flag rollback verified (141/141 backend tests) |
 | WP3 | COMPLETED — OWNER AUTHORIZED; trace context, non-authoritative proposals, schema/evidence validation verified |
 | WP4 | COMPLETED — OWNER AUTHORIZED; durable adapter latch, D-09 fail-closed retry, atomic SQLite reminders (155/155 backend tests) |
-| WP5–WP6 | NOT AUTHORIZED |
+| WP5 | COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery (160/160 backend tests) |
+| WP6 | NOT AUTHORIZED |
 | Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — no deletion/sanitization implementation |
-| Phase 2 — Implementation | WP0–WP4 COMPLETED; WP5–WP6 NOT AUTHORIZED |
+| Phase 2 — Implementation | WP0–WP5 COMPLETED; WP6 NOT AUTHORIZED |
 
 These are owner statuses supplied in the project task context. This document does not grant or infer acceptance.
 
@@ -365,8 +366,9 @@ Do not silently expand scope or treat deferred work as resolved.
 - WP2: COMPLETED — OWNER AUTHORIZED; context assembly, deterministic budgets, simple-chat bypass, and feature-flag rollback implemented and tested.
 - WP3: COMPLETED — OWNER AUTHORIZED; typed trace context, non-authoritative proposals, schema/evidence validation verified.
 - WP4: COMPLETED — OWNER AUTHORIZED; durable adapter latch, D-09 fail-closed retry, atomic SQLite reminders verified.
-- WP5–WP6: NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
-- Latest backend verification: `npm test` 155 passed, 0 failed; frontend lint/build passed.
+- WP5: COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery verified.
+- WP6: NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
+- Latest backend verification: `npm test` 160 passed, 0 failed; frontend lint/build passed.
 
 ## 17. Next Authorized Task
 

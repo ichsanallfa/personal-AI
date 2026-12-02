@@ -45,6 +45,8 @@ export const config = {
   aiModel: process.env.AI_MODEL || "deepseek/deepseek-chat",
   contextAssemblerEnabled: process.env.CONTEXT_ASSEMBLER_ENABLED !== "false",
   reasoningEnabled: process.env.REASONING_ENABLED !== "false",
+  runtimeKillSwitch: process.env.RUNTIME_KILL_SWITCH === "true",
+  maxConcurrentOperations: parseInt(process.env.MAX_CONCURRENT_OPERATIONS, 10) || 3,
   openRouterApiKey: process.env.OPENROUTER_API_KEY || "",
   openRouterUrl: process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1/chat/completions",
   geminiApiKey: process.env.GEMINI_API_KEY || "",

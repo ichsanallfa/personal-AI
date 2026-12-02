@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
 import { PROJECT_ROOT } from "../config/paths.js";
+import { ensureRuntimeSchema } from "../services/runtime/runtimeSchema.js";
 
 const runtimeDir = process.env.RUNTIME_DIR
   ? path.resolve(process.cwd(), process.env.RUNTIME_DIR)
@@ -21,6 +22,7 @@ db.exec(`
     updated_at INTEGER NOT NULL
   );
 `);
+ensureRuntimeSchema(db);
 
 export const readDocument = (key, defaultValue) => {
   const row = db.prepare("SELECT value FROM documents WHERE key = ?").get(key);

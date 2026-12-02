@@ -4,6 +4,7 @@ import { memoryService } from "./services/memory/memoryService.js";
 import { reminderService } from "./services/reminder/reminderService.js";
 import { vtubeService } from "./services/vtube/vtubeService.js";
 import { proactiveThoughtService } from "./services/ai/proactiveThoughtService.js";
+import { runtimeManager } from "./services/runtime/runtimeManager.js";
 import { closeDatabase } from "./storage/sqliteStorage.js";
 import { logger } from "./utils/logger.js";
 import { waitForActiveHandlers, getActiveHandlersCount } from "./utils/httpHandlerTracker.js";
@@ -24,6 +25,7 @@ export const startServer = () => {
 
   if (!isTest) {
     // Start background schedulers only in runtime mode.
+    runtimeManager.recoverOnStartup();
     reminderService.startScheduler();
     proactiveThoughtService.startScheduler();
     vtubeService.initialize();
@@ -137,12 +139,13 @@ export const setupGracefulShutdown = (server, {
         logger.warn(`Error stopping reminder scheduler: ${err.message}`);
       }
 
-      // 4 & 5. Stop proactive scheduler and wait for active cycle/dispatch to finish
+      // 4 & 5. Stop proactive scheduler & runtime manager and wait for active cycle/dispatch to finish
       try {
         proactiveThoughtService.stopScheduler();
         await proactiveThoughtService.drain();
+        await runtimeManager.drain();
       } catch (err) {
-        logger.error(`Error draining proactive service: ${err.message}`);
+        logger.error(`Error draining proactive/runtime service: ${err.message}`);
       }
 
       // 6. Disconnect VTube Studio
