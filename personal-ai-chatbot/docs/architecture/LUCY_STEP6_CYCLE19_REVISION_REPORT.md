@@ -714,7 +714,7 @@ All 54 delivery scenarios below are `AUTHORING-AGENT LOGICAL WALKTHROUGH — NOT
 - **WP5:** COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery verified (`160/160` backend tests).
 - **WP6:** COMPLETED — OWNER AUTHORIZED; cognitive goals, curiosity engine, D-04 decision engine, outcome evaluator, non-mutating learning candidates, and `/api/cognitive` routes verified (`165/165` backend tests).
 - **WP7:** COMPLETED — OWNER AUTHORIZED; K1–K8 evaluation/trace redaction (D-10), evidence-backed reflection manager, controlled self-improvement sandbox/approval/rollback, and `/api/evaluation` routes verified (`171/171` backend tests).
-- **WP8:** NOT AUTHORIZED.
+- **WP8:** COMPLETED — OWNER AUTHORIZED; Phase 2 integration/regression, `MEMORY_NORMALIZED_CUTOVER` & feature-flag rollback readiness, and cross-layer restart recovery verified (`175/175` backend tests).
 - **Gate B:** OWNER ACCEPTED (2026-11-30) — WP1 authorized after WP0 completion.
 - **Decision D-14:** OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 deletion/sanitization scope.
 
@@ -731,7 +731,7 @@ All 54 delivery scenarios below are `AUTHORING-AGENT LOGICAL WALKTHROUGH — NOT
 - **Step 6 acceptance:** OWNER ACCEPTED (2026-11-29, chat decision). Gate A COMPLETE (2026-11-29). Current status: WP0 and WP1 COMPLETED; WP2–WP6 NOT AUTHORIZED.
 - **Phase 2 authorization:** WP0 and WP1 COMPLETED (WP1 owner-authorized); WP2–WP6 NOT AUTHORIZED.
 - **Phase 1 — Step 6:** OWNER ACCEPTED (2026-11-29, chat decision) — verified baseline hashes recorded in this report
-- **Phase 2 — Implementation (current governance, 2026-12-02):** WP0–WP7 COMPLETED; WP8 NOT AUTHORIZED. WP7 backend 171/171 tests pass; frontend lint/build pass. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented. Earlier authorization snapshots remain historical.
+- **Phase 2 — Implementation (current governance, 2026-12-02):** Phase 2 COMPLETED (`WP0–WP8 COMPLETED`). WP8 backend 175/175 tests pass; frontend lint/build pass. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented. Post-Phase 2 Backlog: D-14 disposition/sanitization, TTS auth & Osu root validation, durable web notifications, backup/restore policy, provider idempotency/cancellation verification, and optional frontend runtime/cognitive/evaluation UI. Earlier authorization snapshots remain historical.
 
 ---
 

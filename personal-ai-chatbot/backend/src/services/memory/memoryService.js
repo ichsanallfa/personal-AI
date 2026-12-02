@@ -10,6 +10,7 @@ import {
   ensureDataDirectories,
 } from "../../config/paths.js";
 import { CHAT_LIMITS, MEMORY_CATEGORIES } from "../../config/constants.js";
+import { config } from "../../config/env.js";
 import { loadJsonFile, saveJsonFile, saveJsonFileIfAbsent } from "../../storage/jsonStorage.js";
 import { db, hasDocument } from "../../storage/sqliteStorage.js";
 import { MemoryRepository } from "./memoryRepository.js";
@@ -152,8 +153,30 @@ export class MemoryService {
   // ==========================================
   // LONG-TERM USER MEMORY
   // ==========================================
+  writeCompatibilityProjection(userId, items) {
+    const allData = loadJsonFile(USER_MEMORY_FILE, { users: {} });
+    if (!allData.users) allData.users = {};
+    allData.users[userId] = {
+      items,
+      updatedAt: Date.now(),
+    };
+    saveJsonFile(USER_MEMORY_FILE, allData);
+  }
+
   getUserMemory(userId) {
     this.initialize();
+    const cutover = config.memoryNormalizedCutover !== false;
+    if (cutover) {
+      if (!this.repository.hasOwner(userId)) {
+        const data = loadJsonFile(USER_MEMORY_FILE, { users: {} });
+        this.repository.migrateLegacyDocuments(USER_MEMORY_FILE);
+        const user = data.users?.[userId] || { items: [] };
+        const legacyItems = user.items || user.facts || [];
+        if (legacyItems.length) this.repository.syncLegacyUser(userId, legacyItems);
+      }
+      return { items: this.repository.list(userId) };
+    }
+
     const data = loadJsonFile(USER_MEMORY_FILE, { users: {} });
     this.repository.migrateLegacyDocuments(USER_MEMORY_FILE);
     const user = data.users?.[userId] || { items: [] };
@@ -209,15 +232,16 @@ export class MemoryService {
       accessCount: 1,
     };
 
-    existing.push(newItem);
+    if (config.memoryNormalizedCutover !== false) {
+      // Stage 3-4 cutover: normalized repository is sole write authority; emit compatibility projection.
+      this.repository.save(userId, newItem);
+      const projected = this.repository.list(userId);
+      this.writeCompatibilityProjection(userId, projected);
+      return newItem;
+    }
 
-    const allData = loadJsonFile(USER_MEMORY_FILE, { users: {} });
-    if (!allData.users) allData.users = {};
-    allData.users[userId] = {
-      items: existing,
-      updatedAt: Date.now(),
-    };
-    saveJsonFile(USER_MEMORY_FILE, allData);
+    existing.push(newItem);
+    this.writeCompatibilityProjection(userId, existing);
     this.repository.syncLegacyUser(userId, existing);
 
     return newItem;
@@ -240,11 +264,15 @@ export class MemoryService {
       : item.importance;
 
     const updated = { ...item, content, category, importance, updatedAt: Date.now() };
+    if (config.memoryNormalizedCutover !== false) {
+      this.repository.save(userId, updated);
+      const projected = this.repository.list(userId);
+      this.writeCompatibilityProjection(userId, projected);
+      return updated;
+    }
+
     const items = userMem.items.map((entry) => entry.id === memoryId ? updated : entry);
-    const allData = loadJsonFile(USER_MEMORY_FILE, { users: {} });
-    allData.users ||= {};
-    allData.users[userId] = { items, updatedAt: Date.now() };
-    saveJsonFile(USER_MEMORY_FILE, allData);
+    this.writeCompatibilityProjection(userId, items);
     this.repository.syncLegacyUser(userId, items);
     return updated;
   }
@@ -252,15 +280,19 @@ export class MemoryService {
   deleteUserMemoryItem(userId, memoryId) {
     this.initialize();
     const userMem = this.getUserMemory(userId);
-    const filtered = userMem.items.filter((item) => item.id !== memoryId && item.content !== memoryId);
+    if (config.memoryNormalizedCutover !== false) {
+      for (const item of userMem.items) {
+        if (item.id === memoryId || item.content === memoryId) {
+          this.repository.markLegacyDeleted(userId, item.id);
+        }
+      }
+      const projected = this.repository.list(userId);
+      this.writeCompatibilityProjection(userId, projected);
+      return projected;
+    }
 
-    const allData = loadJsonFile(USER_MEMORY_FILE, { users: {} });
-    if (!allData.users) allData.users = {};
-    allData.users[userId] = {
-      items: filtered,
-      updatedAt: Date.now(),
-    };
-    saveJsonFile(USER_MEMORY_FILE, allData);
+    const filtered = userMem.items.filter((item) => item.id !== memoryId && item.content !== memoryId);
+    this.writeCompatibilityProjection(userId, filtered);
     this.repository.syncLegacyUser(userId, filtered);
     for (const item of userMem.items) {
       if (!filtered.some((entry) => entry.id === item.id)) this.repository.markLegacyDeleted(userId, item.id);

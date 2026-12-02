@@ -40,13 +40,18 @@ export const config = {
   telegramAllowedUsers: parseList(process.env.TELEGRAM_ALLOWED_USERS),
   allowedUserIds: parseList(process.env.ALLOWED_USER_IDS),
 
-  // AI Configuration
+  // AI & Feature Flag Controls (centralized runtime & cognitive cutover/rollback switches)
   aiProvider: process.env.AI_PROVIDER || "openrouter", // openrouter | gemini | openai | mock
   aiModel: process.env.AI_MODEL || "deepseek/deepseek-chat",
+  // CONTEXT_ASSEMBLER_ENABLED (default true): enables bounded context assembly and D-06 simple-chat fast path
   contextAssemblerEnabled: process.env.CONTEXT_ASSEMBLER_ENABLED !== "false",
+  // REASONING_ENABLED (default true): enables non-authoritative proposals, curiosity, decision separation, and K1-K8 trace recording
   reasoningEnabled: process.env.REASONING_ENABLED !== "false",
+  // RUNTIME_KILL_SWITCH (default false): when true, blocks RuntimeManager / ActionExecutor execution fail-closed
   runtimeKillSwitch: process.env.RUNTIME_KILL_SWITCH === "true",
   maxConcurrentOperations: parseInt(process.env.MAX_CONCURRENT_OPERATIONS, 10) || 3,
+  // MEMORY_NORMALIZED_CUTOVER (default true): directs memory write authority to memoryRepository with sync compatibility projection to documents
+  memoryNormalizedCutover: process.env.MEMORY_NORMALIZED_CUTOVER !== "false",
   openRouterApiKey: process.env.OPENROUTER_API_KEY || "",
   openRouterUrl: process.env.OPENROUTER_URL || "https://openrouter.ai/api/v1/chat/completions",
   geminiApiKey: process.env.GEMINI_API_KEY || "",

@@ -321,10 +321,10 @@ Cycle 19 verification limits concern proposal areas outside WP1 and remain histo
 | WP5 | COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery (160/160 backend tests) |
 | WP6 | COMPLETED — OWNER AUTHORIZED; cognitive goals, curiosity engine, D-04 decision engine, outcome evaluator, non-mutating learning candidates, and `/api/cognitive` routes (165/165 backend tests) |
 | WP7 | COMPLETED — OWNER AUTHORIZED; K1–K8 evaluation/trace redaction (D-10), evidence-backed reflection manager, controlled self-improvement sandbox/approval/rollback, and `/api/evaluation` routes (171/171 backend tests) |
-| WP8 | NOT AUTHORIZED |
+| WP8 | COMPLETED — OWNER AUTHORIZED; Phase 2 integration/regression, `MEMORY_NORMALIZED_CUTOVER` & feature-flag rollback readiness, and full cross-layer verification (175/175 backend tests) |
 | Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — no deletion/sanitization implementation |
-| Phase 2 — Implementation | WP0–WP7 COMPLETED; WP8 NOT AUTHORIZED |
+| Phase 2 — Implementation | Phase 2 COMPLETED (WP0–WP8 COMPLETED) |
 
 These are owner statuses supplied in the project task context. This document does not grant or infer acceptance.
 
@@ -351,7 +351,7 @@ These are owner statuses supplied in the project task context. This document doe
 - Provider-specific delivery idempotency/reconciliation.
 - Runtime lock implementation.
 - Migration checkpoint tooling.
-- Step 6 acceptance is recorded (2026-11-29). Current status: WP0 and WP1 COMPLETED; WP2–WP6 NOT AUTHORIZED. D-14 remains OWNER DEFERRED and must be revisited before deletion/sanitization. See `docs/architecture/LUCY_FINAL_SPECIFICATION.md` Sections 15–16.
+- Historical note (2026-11-29): Step 6 acceptance is recorded (2026-11-29). Current governance supersedes prior WP authorization limits: Phase 2 (`WP0–WP8`) is COMPLETED; `D-14` remains OWNER DEFERRED and must be revisited before any deletion/sanitization scope. See `docs/architecture/LUCY_FINAL_SPECIFICATION.md` Sections 15–16.
 
 Do not silently expand scope or treat deferred work as resolved.
 
@@ -371,10 +371,20 @@ Do not silently expand scope or treat deferred work as resolved.
 - WP5: COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery verified.
 - WP6: COMPLETED — OWNER AUTHORIZED; cognitive goals, curiosity engine, D-04 decision engine, outcome evaluator, non-mutating learning candidates, and `/api/cognitive` routes verified.
 - WP7: COMPLETED — OWNER AUTHORIZED; K1–K8 evaluation/trace redaction (D-10), evidence-backed reflection manager, controlled self-improvement sandbox/approval/rollback, and `/api/evaluation` routes verified.
-- WP8: NOT AUTHORIZED. D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
-- Latest backend verification: `npm test` 171 passed, 0 failed; frontend lint/build passed.
+- WP8: COMPLETED — OWNER AUTHORIZED; Phase 2 integration & regression, feature-flag/cutover rollback readiness (`MEMORY_NORMALIZED_CUTOVER`, `CONTEXT_ASSEMBLER_ENABLED`, `REASONING_ENABLED`, `RUNTIME_KILL_SWITCH`), and multi-layer restart recovery verified.
+- D-14 remains OWNER DEFERRED; no deletion/sanitization behavior implemented.
+- Post-Phase 2 Backlog: (1) D-14 privacy-deletion/SQLite page & WAL sanitization pending owner disposition; (2) TTS authentication & Osu allowed-root path validation; (3) durable web notification delivery & backup/restore policy; (4) provider-specific Telegram/Discord idempotency & cancellation verification; (5) optional frontend UI panels for `/api/runtime`, `/api/cognitive`, and `/api/evaluation`.
+- Latest backend verification: `npm test` 175 passed, 0 failed; frontend lint/build passed.
 
 ## 17. Next Authorized Task
+
+### Current Phase 2 Closure Status (2026-12-02)
+
+- **Phase 2 (`WP0–WP8`): COMPLETED** — All work packages `WP0` through `WP8` are authorized, implemented, and verified (`175/175` backend tests passed; frontend `lint` and `build` passed).
+- **D-14 Status:** **OWNER DEFERRED** — Deletion, sanitization, and retention purge remain prohibited pending explicit owner disposition.
+- **Next Scope:** Post-Phase 2 Backlog (D-14 disposition/SQLite sanitization, TTS auth & Osu allowed-root validation, durable web notifications, backup/restore policy, provider-specific idempotency/cancellation verification, and optional frontend UI panels).
+
+### Historical Owner & Authorization Snapshots (2026-11-28 to 2026-11-30)
 
 ### Owner statement (verbatim)
 

@@ -31,13 +31,13 @@ export class RuntimeManager {
     approvalManager = null,
     actionExecutor = null,
     maxConcurrentOperations = MAX_CONCURRENT_OPERATIONS,
-    killSwitch = config.runtimeKillSwitch,
+    killSwitch = undefined,
     leaseMs = DEFAULT_LEASE_MS,
   } = {}) {
     this.db = database;
     ensureRuntimeSchema(this.db);
     this.maxConcurrentOperations = maxConcurrentOperations;
-    this.killSwitch = Boolean(killSwitch);
+    this.killSwitchOverride = typeof killSwitch === "boolean" ? killSwitch : null;
     this.leaseMs = leaseMs;
     this.workerId = `runtime_${randomUUID()}`;
     this.approvalManager = approvalManager || new ApprovalManager({ database: this.db });
@@ -54,12 +54,14 @@ export class RuntimeManager {
   }
 
   isKillSwitchActive() {
-    return Boolean(this.killSwitch);
+    return this.killSwitchOverride !== null
+      ? this.killSwitchOverride
+      : Boolean(config.runtimeKillSwitch);
   }
 
   setKillSwitch(enabled) {
-    this.killSwitch = typeof enabled === "boolean" ? enabled : !this.killSwitch;
-    return this.killSwitch;
+    this.killSwitchOverride = typeof enabled === "boolean" ? enabled : !this.isKillSwitchActive();
+    return this.killSwitchOverride;
   }
 
   getOperation(operationId, ownerId = null) {

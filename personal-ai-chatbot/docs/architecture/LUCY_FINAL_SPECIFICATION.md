@@ -3,7 +3,7 @@
 **Revision date:** 2026-11-27 (Cycle 19)
 **Mode:** Final design consolidation; no implementation authorization
 **Authority:** Owner-accepted Phases 0 and Steps 1–5; current code determines implementation; this specification determines proposed Phase 2 blueprint only after owner acceptance.
-**Current status (2026-12-02):** WP0–WP7 COMPLETED; WP8 NOT AUTHORIZED. WP7 verification: backend tests 171/171 pass; frontend lint/build pass. D-14 OWNER DEFERRED; no deletion/sanitization behavior implemented. Historical authorization snapshots below remain historical.
+**Current status (2026-12-02):** Phase 2 COMPLETED (`WP0–WP8 COMPLETED`). WP8 verification: backend tests 175/175 pass; frontend lint/build pass. D-14 OWNER DEFERRED; no deletion/sanitization behavior implemented. Post-Phase 2 Backlog recorded below. Historical authorization snapshots remain historical.
 
 ## 1. Authority, Status, and Evidence Rules
 
@@ -95,10 +95,10 @@ Backend owns identity, policy, context, memory, authoritative state, validation,
 | WP5 | COMPLETED — OWNER AUTHORIZED; runtime operations, D-07 approval lifecycle/risk matrix, action executor reusing WP4 adapter latch, kill switch, bounded concurrency, and fencing recovery (160/160 backend tests) |
 | WP6 | COMPLETED — OWNER AUTHORIZED; cognitive goals, curiosity engine, D-04 decision engine, outcome evaluator, non-mutating learning candidates, and `/api/cognitive` routes (165/165 backend tests) |
 | WP7 | COMPLETED — OWNER AUTHORIZED; K1–K8 evaluation/trace redaction (D-10), evidence-backed reflection manager, controlled self-improvement sandbox/approval/rollback, and `/api/evaluation` routes (171/171 backend tests) |
-| WP8 | NOT AUTHORIZED |
+| WP8 | COMPLETED — OWNER AUTHORIZED; Phase 2 integration/regression, `MEMORY_NORMALIZED_CUTOVER` & feature-flag rollback readiness, and full cross-layer verification (175/175 backend tests) |
 | Gate B | OWNER ACCEPTED (2026-11-30) — WP1 execution authorized after WP0 completion |
 | Decision D-14 | OWNER DEFERRED (confirmed 2026-11-30) — deletion/sanitization prohibited absent further owner disposition |
-| Phase 2 — Implementation | WP0–WP7 COMPLETED; WP8 NOT AUTHORIZED |
+| Phase 2 — Implementation | Phase 2 COMPLETED (WP0–WP8 COMPLETED); Post-Phase 2 Backlog open for D-14 and deferred hardening |
 
 R14A–R14E files do not exist in docs/.  The claim that R14E reported 96 tests passed, 0 failed, `NODE_EXIT_CODE=0` is traceable only to project context and is UNVERIFIED from docs/; it was not re-run for Step 6.
 
@@ -2152,9 +2152,15 @@ Reviewer-supplied text: Independent review (reviewer: Claude, not the authoring 
 
 ## 16. Current Project Status and Next Authorized Task
 
-Step 5 R6 and Phase 1 Step 6 are OWNER ACCEPTED. WP0 COMPLETED; WP1 COMPLETED — OWNER AUTHORIZED (2026-11-30; Alternative B, no denormalized snapshot); WP2–WP6 NOT AUTHORIZED; D-14 OWNER DEFERRED. Local SQLite fencing cannot revoke committed permits; unresolved groups remain target `unknown`. Provider key-retention/late-arrival coverage, cancellation APIs, SDK/HTTP retry behavior, SQLite driver transaction/sanitization behavior, and backup/media policy remain unverified or deferred. D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). D-14 remains OWNER DEFERRED (confirmed 2026-11-30) — non-blocking for WP0 and core non-deletion schema work; revisit before WP1 privacy-deletion/sanitization tasks. Only WP0 is authorized at this time.
+**Phase 2 Closure (2026-12-02):** Phase 2 is **COMPLETED (`WP0–WP8 COMPLETED`)**. WP0–WP8 are implemented and verified (`npm test` 175/175 backend tests passed; frontend `lint` and `build` passed). `D-14` remains **OWNER DEFERRED** (no deletion, sanitization, or retention purge behavior implemented). Feature-flag rollback controls (`CONTEXT_ASSEMBLER_ENABLED`, `REASONING_ENABLED`, `RUNTIME_KILL_SWITCH`, `MEMORY_NORMALIZED_CUTOVER`) are centralized in `backend/src/config/env.js`.
 
-Latest test result available here remains historical R14E: 96 pass, 0 fail, `NODE_EXIT_CODE=0`. No tests were run for Step 6.
+**Post-Phase 2 Backlog:**
+1. **D-14 Disposition & SQLite Sanitization:** Owner disposition and physical SQLite page/WAL scrubbing, backup retention, and restore filtering.
+2. **Deferred Security & Validation Hardening:** TTS authentication review and Osu allowed-root path validation.
+3. **Operational & Channel Hardening:** Durable web notification delivery, backup/restore policy, and provider-specific Telegram/Discord idempotency & cancellation verification.
+4. **Optional Frontend UI Panels:** Dedicated UI views for `/api/runtime`, `/api/cognitive`, and `/api/evaluation`.
+
+**Historical baseline note (2026-11-30):** Step 5 R6 and Phase 1 Step 6 were OWNER ACCEPTED (2026-11-29). D-12, D-13, and D-15 are OWNER ACCEPTED (2026-11-28, chat decision, delegated to reviewer recommendation). Historical R14E test evidence (96 pass, 0 fail, `NODE_EXIT_CODE=0`) has been superseded by Phase 2 WP0–WP8 verification (`175/175` backend tests).
 
 ## 17. Future AI Session Handoff
 
