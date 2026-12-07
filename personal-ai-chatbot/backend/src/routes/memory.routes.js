@@ -7,7 +7,7 @@ import {
   deleteUserMemoryItem,
   getTemporaryMemory,
 } from "../controllers/memory.controller.js";
-import { authenticate, requireAuth } from "../middlewares/auth.middleware.js";
+import { requireAuth } from "../middlewares/auth.middleware.js";
 import { requireOwner } from "../middlewares/role.middleware.js";
 import { validate } from "../middlewares/validation.middleware.js";
 

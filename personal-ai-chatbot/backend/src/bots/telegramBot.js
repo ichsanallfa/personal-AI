@@ -2,7 +2,6 @@ import TelegramBot from "node-telegram-bot-api";
 import axios from "axios";
 import { config } from "../config/env.js";
 import { removeStageDirections } from "../services/ai/responseText.js";
-import { reminderService } from "../services/reminder/reminderService.js";
 import { logger } from "../utils/logger.js";
 
 let bot;

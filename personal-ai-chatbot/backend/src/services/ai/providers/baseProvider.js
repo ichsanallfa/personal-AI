@@ -11,7 +11,7 @@ export class BaseAIProvider {
    * @param {string} options.model
    * @returns {Promise<string>}
    */
-  async generateCompletion({ systemPrompt, messages, model }) {
+  async generateCompletion(_options) {
     throw new Error("generateCompletion method must be implemented by subclass");
   }
 

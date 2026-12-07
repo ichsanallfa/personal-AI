@@ -109,8 +109,10 @@ export const vtubeApi = {
 };
 
 export const ttsApi = {
-  getAudioUrl: (text, voice = "id-ID-GadisNeural", pitch = "+25Hz", rate = "+8%") => {
-    const params = new URLSearchParams({ text, voice, pitch, rate });
-    return `${API_BASE}/api/tts?${params.toString()}`;
+  getAudio: async (text, voice = "id-ID-GadisNeural", pitch = "+25Hz", rate = "+8%") => {
+    const response = await apiClient.post("/api/tts", { text, voice, pitch, rate }, {
+      responseType: "blob",
+    });
+    return response.data;
   },
 };

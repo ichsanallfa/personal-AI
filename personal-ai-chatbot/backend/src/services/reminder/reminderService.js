@@ -1,8 +1,7 @@
 import { REMINDERS_FILE } from "../../config/paths.js";
-import { loadJsonFile, saveJsonFileQueued } from "../../storage/jsonStorage.js";
+import { loadJsonFile } from "../../storage/jsonStorage.js";
 import { db } from "../../storage/sqliteStorage.js";
 import { OutboundDeliveryAdapter } from "../ai/outboundDeliveryAdapter.js";
-import { parseReminderTime, extractReminderDetails } from "./reminderParser.js";
 import { reminderDispatcher } from "./reminderDispatcher.js";
 import { logger } from "../../utils/logger.js";
 
@@ -42,7 +41,6 @@ class ReminderService {
   }
 
   createReminder({ userId, platform = "web", platformUserId = null, message, scheduledAt }) {
-    const reminders = this.loadReminders();
     const newReminder = {
       id: `rem_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       userId,
@@ -102,7 +100,6 @@ class ReminderService {
       FROM reminders WHERE status='pending' AND scheduled_at<=? ORDER BY scheduled_at`).all(now.toISOString());
     for (const reminder of due) {
       try {
-        const occurrence = this.db.prepare("SELECT status FROM reminder_occurrences WHERE occurrence_id=?").get(reminder.occurrenceId);
         const deliveryAttempt = this.deliveryAdapter.enqueueReminderHandoff({
           occurrenceId: reminder.occurrenceId, reminderId: reminder.id, scheduledFor: reminder.scheduledAt,
           userId: reminder.userId, message: reminder.message, now: Date.now(),

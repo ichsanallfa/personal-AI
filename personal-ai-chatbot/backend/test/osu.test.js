@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseBeatmapContent } from "../src/services/game/osu/beatmapParser.js";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseBeatmapContent, parseBeatmapFile } from "../src/services/game/osu/beatmapParser.js";
 import { computeSkillProfile, OsuSkillModel } from "../src/services/game/osu/osuSkillModel.js";
 import { simulateMatch } from "../src/services/game/osu/osuSimulator.js";
 import { generateLucyGameReaction } from "../src/services/game/osu/osuGameService.js";
+import { ValidationError } from "../src/utils/appError.js";
 
 const sampleBeatmap = `osu file format v14
 
@@ -38,6 +42,26 @@ test("Beatmap Parser: extracts metadata and hit objects", () => {
   assert.equal(parsed.difficulty.ar, 9);
   assert.equal(parsed.totalObjects, 4);
   assert.equal(parsed.hitObjects[0].time, 1000);
+});
+
+test("Beatmap Parser: rejects invalid content and paths outside the allowed root", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "lucy-osu-root-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  assert.throws(() => parseBeatmapContent("[General]\nMode:0"), ValidationError);
+  assert.throws(() => parseBeatmapContent("[HitObjects]\ninvalid"), (error) => {
+    assert.ok(error instanceof ValidationError);
+    assert.equal(error.details.line, 2);
+    return true;
+  });
+  assert.throws(() => parseBeatmapFile("..\\outside.osu", root), ValidationError);
+  const validPath = path.join(root, "valid.osu");
+  fs.writeFileSync(validPath, sampleBeatmap);
+  assert.equal(parseBeatmapFile(validPath, root).totalObjects, 4);
+
+  const invalidPath = path.join(root, "invalid.osu");
+  fs.writeFileSync(invalidPath, "not an osu beatmap");
+  assert.throws(() => parseBeatmapFile(invalidPath, root), ValidationError);
 });
 
 test("Osu Skill Profile: scaling noise from lvl 1 to lvl 20", () => {

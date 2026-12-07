@@ -70,10 +70,7 @@ function App() {
         : (sentences[0] || clean).slice(0, 160);
 
       try {
-        const audioUrl = ttsApi.getAudioUrl(targetText, "id-ID-GadisNeural", "+25Hz", "+10%");
-        const res = await fetch(audioUrl);
-        if (!res.ok) throw new Error(`TTS server responded with ${res.status}`);
-        const blob = await res.blob();
+        const blob = await ttsApi.getAudio(targetText, "id-ID-GadisNeural", "+25Hz", "+10%");
         if (!blob || blob.size === 0) throw new Error("Empty audio response");
 
         const blobUrl = URL.createObjectURL(blob);

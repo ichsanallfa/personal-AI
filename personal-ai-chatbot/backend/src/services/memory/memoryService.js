@@ -378,7 +378,7 @@ export class MemoryService {
     };
   }
 
-  async decideMemory({ userId, userRole, message, aiProvider = null }) {
+  async decideMemory({ userId, message, aiProvider = null }) {
     const classification = classifyMemoryCandidate(message);
 
     if (!aiProvider || aiProvider.name === "mock" || !aiProvider.isAvailable?.()) {
@@ -437,8 +437,8 @@ export class MemoryService {
     }
   }
 
-  async processChatMessageWithAI({ userId, userRole, message, aiProvider = null }) {
-    const decision = await this.decideMemory({ userId, userRole, message, aiProvider });
+  async processChatMessageWithAI({ userId, message, aiProvider = null }) {
+    const decision = await this.decideMemory({ userId, message, aiProvider });
     const actions = decision.actions || [];
     const hasTemporary = actions.some((action) => action.type === "temporary");
     const mutationResults = this.applyMemoryActions(userId, actions);

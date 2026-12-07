@@ -1,4 +1,4 @@
-const formatMessage = (level, message, ...args) => {
+const formatMessage = (level, message) => {
   const timestamp = new Date().toISOString();
   return `[${timestamp}] [${level.toUpperCase()}] ${message}`;
 };

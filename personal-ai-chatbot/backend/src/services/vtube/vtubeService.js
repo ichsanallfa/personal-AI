@@ -77,7 +77,7 @@ class VTubeService {
         this.ws = null;
         logger.debug("VTube Studio connection closed");
       });
-    } catch (error) {
+    } catch {
       this.connected = false;
       this.authenticated = false;
     }

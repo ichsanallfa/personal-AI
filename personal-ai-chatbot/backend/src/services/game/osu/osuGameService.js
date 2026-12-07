@@ -3,6 +3,7 @@ import { parseBeatmapContent, parseBeatmapFile } from "./beatmapParser.js";
 import { simulateMatch, evaluateNoteHit } from "./osuSimulator.js";
 import { vtubeService } from "../../vtube/vtubeService.js";
 import { logger } from "../../../utils/logger.js";
+import { config } from "../../../config/env.js";
 
 export const generateLucyGameReaction = (result) => {
   const { progression, accuracy, hits, maxCombo } = result;
@@ -27,8 +28,9 @@ export const generateLucyGameReaction = (result) => {
 };
 
 class OsuGameService {
-  constructor() {
+  constructor({ beatmapRoot = config.osuBeatmapRoot } = {}) {
     this.activeLiveSession = null;
+    this.beatmapRoot = beatmapRoot;
   }
 
   getSkillStatus() {
@@ -42,7 +44,7 @@ class OsuGameService {
   playMatch({ beatmapContent, beatmapPath }) {
     const beatmap = beatmapContent
       ? parseBeatmapContent(beatmapContent)
-      : parseBeatmapFile(beatmapPath);
+      : parseBeatmapFile(beatmapPath, this.beatmapRoot);
 
     const result = simulateMatch(beatmap, osuSkillModel);
     const reaction = generateLucyGameReaction(result);
@@ -76,7 +78,7 @@ class OsuGameService {
 
     const beatmap = beatmapContent
       ? parseBeatmapContent(beatmapContent)
-      : parseBeatmapFile(beatmapPath);
+      : parseBeatmapFile(beatmapPath, this.beatmapRoot);
 
     const session = {
       beatmap,

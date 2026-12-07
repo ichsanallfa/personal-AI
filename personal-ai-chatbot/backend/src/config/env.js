@@ -37,6 +37,8 @@ export const config = {
   telegramOwnerId: process.env.TELEGRAM_OWNER_ID?.trim() || "",
   discordIdleFollowupMs: Math.max(1, parseInt(process.env.DISCORD_IDLE_FOLLOWUP_MS, 10) || 5 * 60 * 1000),
   discordFallbackChannelId: process.env.DISCORD_FALLBACK_CHANNEL_ID?.trim() || "",
+  // OSU_BEATMAP_ROOT limits beatmapPath reads to this directory (default: backend/data/beatmaps).
+  osuBeatmapRoot: path.resolve(process.env.OSU_BEATMAP_ROOT || path.resolve(BACKEND_ROOT, "data", "beatmaps")),
   ownerUserIds: parseList(process.env.OWNER_USER_IDS),
   discordAllowedUsers: parseList(process.env.DISCORD_ALLOWED_USERS),
   telegramAllowedUsers: parseList(process.env.TELEGRAM_ALLOWED_USERS),

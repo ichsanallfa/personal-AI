@@ -21,6 +21,10 @@ test("Discord burst splitting keeps code blocks intact and groups short sentence
   assert.deepEqual(splitReplyBursts("Hah? Oke, ini idenya. Tapi ada risikonya."), ["Hah?", "Oke, ini idenya.", "Tapi ada risikonya."]);
   const code = "Cek ini:\n```js\nconst x = 1;\n```";
   assert.deepEqual(splitReplyBursts(code), [code]);
+  assert.deepEqual(
+    splitReplyBursts("Buka https://example.com/v1.2.3. Lihat file.js, nilainya 0.80. Selesai."),
+    ["Buka https://example.com/v1.2.3.", "Lihat file.js, nilainya 0.80.", "Selesai."],
+  );
 });
 
 test("D-06 greeting keeps one provider call and injects owner memory and active goals", async () => {

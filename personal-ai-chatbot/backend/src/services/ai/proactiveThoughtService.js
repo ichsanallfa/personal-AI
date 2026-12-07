@@ -4,7 +4,6 @@ import fs from "fs";
 import path from "path";
 import { memoryService } from "../memory/memoryService.js";
 import { chatHistoryService } from "../memory/chatHistoryService.js";
-import { reminderDispatcher } from "../reminder/reminderDispatcher.js";
 import { vtubeService } from "../vtube/vtubeService.js";
 import { osuSkillModel } from "../game/osu/osuSkillModel.js";
 import { removeStageDirections } from "./responseText.js";
@@ -565,7 +564,7 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
       status: row.status,
       dispatchId: row.dispatch_id,
     }]));
-    const ownerState = this.outbox.loadState(this.ownerKey, {
+    this.outbox.loadState(this.ownerKey, {
       enabled: this.enabled,
       lastUserActivityAt: this.lastUserMessageAt,
       unansweredPings: this.unrespondedPings,

@@ -10,11 +10,46 @@ import { proactiveThoughtService } from "../services/ai/proactiveThoughtService.
 
 let botEnabled = true;
 const activeSessions = new Map();
+const pendingBurstDelays = new Map();
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent], partials: [Partials.Channel] });
 const sendReply = async (message, text) => { try { await message.reply(text); return true; } catch { try { await message.channel.send(text); return true; } catch { return false; } } };
+const waitForBurstDelay = () => new Promise((resolve) => {
+	const timer = setTimeout(() => {
+		pendingBurstDelays.delete(timer);
+		resolve(true);
+	}, 800);
+	pendingBurstDelays.set(timer, resolve);
+});
+const clearPendingBurstDelays = () => {
+	for (const [timer, resolve] of pendingBurstDelays) {
+		clearTimeout(timer);
+		resolve(false);
+	}
+	pendingBurstDelays.clear();
+};
 export const splitReplyBursts = (text) => {
 	if (text.includes("```") || text.length > 1800) return [text];
-	const sentences = text.match(/[^.!?]+[.!?]+(?:["'”’)]*)|[^.!?]+$/g)?.map((part) => part.trim()).filter(Boolean) || [text];
+	const boundaries = [];
+	const isWordCharacter = (character) => Boolean(character && /[\p{L}\p{N}_]/u.test(character));
+	for (let index = 0; index < text.length; index += 1) {
+		if (!".!?".includes(text[index])) continue;
+		if (text[index] === "." && isWordCharacter(text[index - 1]) && isWordCharacter(text[index + 1])) continue;
+		let end = index + 1;
+		while (end < text.length && /["'”’)]/.test(text[end])) end += 1;
+		if (end === text.length || /\s/.test(text[end])) {
+			boundaries.push(end);
+			index = end - 1;
+		}
+	}
+	const sentences = [];
+	let start = 0;
+	for (const end of boundaries) {
+		const sentence = text.slice(start, end).trim();
+		if (sentence) sentences.push(sentence);
+		start = end;
+	}
+	const remainder = text.slice(start).trim();
+	if (remainder) sentences.push(remainder);
 	if (sentences.length < 2 || sentences.length > 3) return [text];
 	return sentences;
 };
@@ -23,7 +58,7 @@ const sendConversationReply = async (message, text) => {
 	for (let index = 0; index < bursts.length; index += 1) {
 		if (index) {
 			await message.channel.sendTyping();
-			await new Promise((resolve) => setTimeout(resolve, 800));
+			if (!(await waitForBurstDelay())) return false;
 		}
 		if (index === 0) {
 			if (!(await sendReply(message, bursts[index]))) return false;
@@ -109,6 +144,7 @@ export const startDiscordBot = async () => { if (!config.discordBotToken) return
 export const stopDiscordBot = async () => {
 	for (const session of activeSessions.values()) clearSessionTimer(session);
 	activeSessions.clear();
+	clearPendingBurstDelays();
 	await client.destroy();
 };
 export { client };

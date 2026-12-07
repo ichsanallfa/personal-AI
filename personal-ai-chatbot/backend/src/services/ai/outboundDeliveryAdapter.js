@@ -98,7 +98,7 @@ export class OutboundDeliveryAdapter {
         VALUES(?,?,?,'pending',0,?,?)`).run(occurrenceId, reminderId, scheduledFor, now, now);
       const occurrence = this.db.prepare("SELECT status,version FROM reminder_occurrences WHERE occurrence_id=?").get(occurrenceId);
       if (!occurrence || ['cancelled','delivered','unknown'].includes(occurrence.status)) return null;
-      const inserted = this.db.prepare(`INSERT INTO delivery_attempts(attempt_id,occurrence_id,generation,permit_id,payload_hash,status,created_at,updated_at)
+      this.db.prepare(`INSERT INTO delivery_attempts(attempt_id,occurrence_id,generation,permit_id,payload_hash,status,created_at,updated_at)
         VALUES(?,?,?,?,?,'sending',?,?)`).run(attemptId, occurrenceId, occurrence.version, permitId, payloadHash, now, now);
       this.db.prepare("INSERT INTO adapter_latches(attempt_id,state,fencing_token,updated_at) VALUES(?,'armed',?,?)").run(attemptId, occurrence.version, now);
       const changed = this.db.prepare(`UPDATE reminder_occurrences SET status='handed_off',version=version+1,updated_at=?

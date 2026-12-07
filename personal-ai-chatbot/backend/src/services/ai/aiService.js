@@ -188,7 +188,6 @@ ${roleInstructions}
       try {
         ({ tempMemory } = await memoryService.processChatMessageWithAI({
           userId,
-          userRole,
           message,
           aiProvider: activeProvider,
         }));

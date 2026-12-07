@@ -103,6 +103,23 @@ test("API: Chat endpoint rejects spoofed identity without authentication", async
   assert.equal(res.data.error.code, "UNAUTHORIZED");
 });
 
+test("API: TTS endpoints require authentication", async (t) => {
+  const server = http.createServer(app).listen(0);
+  t.after(() => server.close());
+
+  const getResponse = await makeRequest(server, { path: "/api/tts?text=hello" });
+  const postResponse = await makeRequest(server, {
+    method: "POST",
+    path: "/api/tts",
+    body: { text: "hello" },
+  });
+
+  assert.equal(getResponse.status, 401);
+  assert.equal(getResponse.data.error.code, "UNAUTHORIZED");
+  assert.equal(postResponse.status, 401);
+  assert.equal(postResponse.data.error.code, "UNAUTHORIZED");
+});
+
 test("API: Chat endpoint works with verified service key", async (t) => {
   const server = http.createServer(app).listen(0);
   t.after(() => server.close());
