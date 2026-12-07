@@ -282,6 +282,7 @@ test("WP7 Controlled Self-Improvement executes draft -> sandbox_tested -> awaiti
   assert.equal(applied.proposal.status, "applied");
   assert.equal(applied.activeConfig.curiosity_threshold, 0.72);
   assert.equal(applied.proposal.baselineSnapshot.curiosity_threshold, 0.6);
+  assert.equal(new SelfImprovementManager({ database: db }).getActiveConfig().curiosity_threshold, 0.72);
 
   // 5. Rollback deterministically restores baseline_snapshot_json
   const rolledBack = impMgr.rollbackProposal({
@@ -292,6 +293,7 @@ test("WP7 Controlled Self-Improvement executes draft -> sandbox_tested -> awaiti
   assert.equal(rolledBack.rolledBack, true);
   assert.equal(rolledBack.proposal.status, "rolled_back");
   assert.deepEqual(rolledBack.activeConfig, beforeConfig);
+  assert.deepEqual(new SelfImprovementManager({ database: db }).getActiveConfig(), beforeConfig);
 });
 
 test("WP7 aiService skips trace on simple chat and records K1-K8 trace on non-simple chat", async () => {

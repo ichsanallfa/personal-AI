@@ -9,7 +9,7 @@ process.env.RUNTIME_DIR = path.join(tempRoot, "runtime");
 process.env.SQLITE_DB_PATH = path.join(tempRoot, "loop.sqlite");
 process.env.DISCORD_IDLE_FOLLOWUP_MS = "20";
 
-const [{ splitReplyBursts, recordDiscordUserActivity, scheduleIdleFollowup }, { aiService, __testHooks }, { config }, { closeDatabase }, { proactiveThoughtService }] = await Promise.all([
+const [{ splitReplyBursts, recordDiscordUserActivity, scheduleIdleFollowup, getDiscordActiveSessions }, { aiService, __testHooks }, { config }, { closeDatabase }, { proactiveThoughtService }] = await Promise.all([
   import("../src/bots/discordBot.js"),
   import("../src/services/ai/aiService.js"),
   import("../src/config/env.js"),
@@ -56,7 +56,28 @@ test("D-06 greeting keeps one provider call and injects owner memory and active 
 });
 
 test("follow-up delay is configurable", () => {
-  assert.equal(config.discordIdleFollowupMs, 20);
+  assert.equal(config.discordIdleFollowupMs, 5 * 60 * 1000);
+  assert.equal(config.discordIdleFollowupMinMs, 25_000);
+  assert.equal(config.discordIdleFollowupMaxMs, 180_000);
+});
+
+test("Discord follow-up uses bounded randomized delay and chance gate", () => {
+  const oldOwnerId = process.env.DISCORD_OWNER_ID;
+  const oldMin = config.discordIdleFollowupMinMs;
+  const oldMax = config.discordIdleFollowupMaxMs;
+  config.discordIdleFollowupChance = 0.75;
+  const channel = { id: "random-delay-test" };
+  process.env.DISCORD_OWNER_ID = "owner_test";
+  config.discordIdleFollowupMinMs = 10_000;
+  config.discordIdleFollowupMaxMs = 10_000;
+  const version = recordDiscordUserActivity(channel.id, "owner_test");
+  scheduleIdleFollowup(channel, "owner_test", version, () => 0.5);
+  assert.equal(getDiscordActiveSessions().find((session) => session.channelId === channel.id).timer, true);
+  scheduleIdleFollowup(channel, "owner_test", version, () => 1);
+  assert.equal(getDiscordActiveSessions().find((session) => session.channelId === channel.id).timer, false);
+  process.env.DISCORD_OWNER_ID = oldOwnerId;
+  config.discordIdleFollowupMinMs = oldMin;
+  config.discordIdleFollowupMaxMs = oldMax;
 });
 
 test("reply to proactive question keeps the exact question as clean conversation context", async () => {
@@ -117,12 +138,14 @@ test("proactive questions are grounded in the latest concrete chat topic", () =>
 test("Discord follow-up waits for the current idle turn and fires once", async () => {
   const oldOwnerId = process.env.DISCORD_OWNER_ID;
   const oldDelay = config.discordIdleFollowupMs;
+  const oldChance = config.discordIdleFollowupChance;
   const oldSetChannel = proactiveThoughtService.setActiveDiscordChannel;
   const oldNotify = proactiveThoughtService.notifyUserActivity;
   const oldTrigger = proactiveThoughtService.triggerSpontaneousThought;
   let triggerCount = 0;
   process.env.DISCORD_OWNER_ID = "owner_test";
   config.discordIdleFollowupMs = 25;
+  config.discordIdleFollowupChance = 1;
   proactiveThoughtService.setActiveDiscordChannel = () => {};
   proactiveThoughtService.notifyUserActivity = () => {};
   proactiveThoughtService.triggerSpontaneousThought = async ({ idleFollowup }) => {
@@ -145,6 +168,7 @@ test("Discord follow-up waits for the current idle turn and fires once", async (
   } finally {
     process.env.DISCORD_OWNER_ID = oldOwnerId;
     config.discordIdleFollowupMs = oldDelay;
+    config.discordIdleFollowupChance = oldChance;
     proactiveThoughtService.setActiveDiscordChannel = oldSetChannel;
     proactiveThoughtService.notifyUserActivity = oldNotify;
     proactiveThoughtService.triggerSpontaneousThought = oldTrigger;

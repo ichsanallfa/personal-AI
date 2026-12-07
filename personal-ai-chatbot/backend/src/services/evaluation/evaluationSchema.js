@@ -41,6 +41,12 @@ export const containsForbiddenTraceKeys = (value) => {
 
 export const ensureEvaluationSchema = (database) => {
   database.exec(`
+    CREATE TABLE IF NOT EXISTS active_behavior_config (
+      config_key TEXT PRIMARY KEY,
+      config_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS cognitive_traces (
       trace_id TEXT PRIMARY KEY,
       owner_id TEXT NOT NULL,

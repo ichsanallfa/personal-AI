@@ -13,6 +13,10 @@ export const removeStageDirections = (text) => {
     .replace(/[,;]\s*([.!?])/g, "$1")
     .replace(/\s+([,.;!?])/g, "$1")
     .replace(/([.!?])\s*([.!?])+/g, "$1")
+    .replace(/(["'“”‘’])\s*$/u, (_match, quote, offset, source) => {
+      const openingQuote = quote === '"' ? '"' : quote === "'" ? "'" : quote === "”" ? "“" : quote === "’" ? "‘" : null;
+      return openingQuote && source.slice(0, offset).includes(openingQuote) ? quote : "";
+    })
     .trim();
 
   if (!result && text.trim()) return KEYBOARD_EMOTES[Math.floor(Math.random() * KEYBOARD_EMOTES.length)];

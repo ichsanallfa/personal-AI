@@ -84,7 +84,14 @@ export class SelfImprovementManager {
     ensureEvaluationSchema(this.db);
     this.evaluationService = evaluationService || new EvaluationService({ database: this.db });
     this.approvalManager = approvalManager || new ApprovalManager({ database: this.db });
-    this.activeConfig = structuredClone(initialConfig || DEFAULT_BEHAVIOR_CONFIG);
+    const savedConfig = this.db.prepare("SELECT config_json FROM active_behavior_config WHERE config_key='active'").get();
+    this.activeConfig = structuredClone(savedConfig ? JSON.parse(savedConfig.config_json) : initialConfig || DEFAULT_BEHAVIOR_CONFIG);
+  }
+
+  persistActiveConfig(now = Date.now()) {
+    this.db.prepare(`INSERT INTO active_behavior_config (config_key, config_json, updated_at) VALUES ('active', ?, ?)
+      ON CONFLICT(config_key) DO UPDATE SET config_json=excluded.config_json, updated_at=excluded.updated_at`)
+      .run(JSON.stringify(this.activeConfig), now);
   }
 
   getActiveConfig() {
@@ -288,6 +295,7 @@ export class SelfImprovementManager {
     `).run(JSON.stringify(baselineSnapshot), now, proposalId, ownerId);
 
     this.activeConfig[proposal.target_scope] = nextValue;
+    this.persistActiveConfig(now);
 
     return {
       applied: true,
@@ -313,6 +321,7 @@ export class SelfImprovementManager {
     `).run(now, proposalId, ownerId);
 
     this.activeConfig = structuredClone(proposal.baselineSnapshot);
+    this.persistActiveConfig(now);
 
     return {
       rolledBack: true,

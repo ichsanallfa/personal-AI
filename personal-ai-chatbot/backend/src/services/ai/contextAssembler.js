@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import { buildLucyPersonaPriorityBlock } from "../../config/constants.js";
 
 const DEFAULT_BUDGET = Object.freeze({ memories: 2400, history: 3000, turns: 6 });
-const SIMPLE_MESSAGE = /^(?:hi|hello|hey|halo|hai|pagi|siang|sore|malam|assalamualaikum|apa kabar|makasih|terima kasih|thanks|oke|ok|sip)[.!?\s]*$/i;
+const SIMPLE_MESSAGE = /^(?:p|pp|oi|woi|test|hi|hello|hey|halo|hai|pagi|siang|sore|malam|assalamualaikum|apa kabar|makasih|terima kasih|thanks|oke|ok|sip)[.!?\s]*$/i;
 
 export function isSimpleChatMessage(message) {
   return typeof message === "string" && message.trim().length <= 40 && SIMPLE_MESSAGE.test(message.trim());

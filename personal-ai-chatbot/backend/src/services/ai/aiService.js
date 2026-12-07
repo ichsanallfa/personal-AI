@@ -283,7 +283,10 @@ ATURAN WAJIB:
                 assembledContext: assembled,
                 reasoningProposal: validation.proposal,
               });
-              if (curiosity.accepted) assembled.metadata.curiosity = curiosity.proposal;
+              if (curiosity.accepted) {
+                assembled.metadata.curiosity = curiosity.proposal;
+                curiosityEngine.markStatus({ curiosityId: curiosity.proposal.curiosity_id, ownerId: userId, nextStatus: "asked" });
+              }
             }
             initiativeSection = this.buildInitiativeContext(assembled.metadata.proposal, assembled.metadata.curiosity);
             assembled.metadata.decision = decisionEngine.createDecision({

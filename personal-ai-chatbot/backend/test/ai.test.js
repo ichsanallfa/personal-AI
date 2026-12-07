@@ -1,10 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+const testTempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lucy-ai-test-"));
+process.env.RUNTIME_DIR = path.join(testTempRoot, "runtime");
+process.env.SQLITE_DB_PATH = path.join(testTempRoot, "runtime", "test.sqlite");
+process.env.AI_MEMORY_CLASSIFIER_ENABLED = "false";
+process.env.OPENROUTER_API_KEY = "";
+process.env.GEMINI_API_KEY = "";
+process.env.OPENAI_API_KEY = "";
+import { after } from "node:test";
+after(() => fs.rmSync(testTempRoot, { recursive: true, force: true }));
 import { detectEmotion } from "../src/services/ai/emotionDetector.js";
 import { aiService } from "../src/services/ai/aiService.js";
 import { buildFallbackReply } from "../src/services/ai/fallbackResponder.js";
 import { removeStageDirections } from "../src/services/ai/responseText.js";
+import { isSimpleChatMessage } from "../src/services/ai/contextAssembler.js";
+import { buildLucyPersonaPriorityBlock } from "../src/config/constants.js";
 import { ROLES } from "../src/config/constants.js";
+import { OpenRouterProvider } from "../src/services/ai/providers/openRouterProvider.js";
+import { config } from "../src/config/env.js";
+import { ProactiveThoughtService, SPAM_TEMPLATES } from "../src/services/ai/proactiveThoughtService.js";
+import { integerEnv } from "../src/config/env.js";
+
+test("strict integer env parser rejects malformed input", () => {
+  assert.equal(integerEnv("UNSET_TEST_INTEGER", 7), 7);
+  process.env.TEST_INTEGER_ENV = "12";
+  assert.equal(integerEnv("TEST_INTEGER_ENV", 7, { min: 1 }), 12);
+  process.env.TEST_INTEGER_ENV = "12oops";
+  assert.throws(() => integerEnv("TEST_INTEGER_ENV", 7), /must be an integer/);
+  process.env.TEST_INTEGER_ENV = "0";
+  assert.throws(() => integerEnv("TEST_INTEGER_ENV", 7, { min: 1 }), /must be between/);
+  delete process.env.TEST_INTEGER_ENV;
+});
 
 test("Emotion Detector: Happy sentiment", () => {
   const result = detectEmotion("Wah aku senang sekali hari ini, mantap!");
@@ -147,6 +176,55 @@ test("AI Service: Keeps chat on model when memory-selection call fails", async (
   }
 });
 
+test("AI Service: Uses local memory classifier without extra provider call by default", async () => {
+  const provider = {
+    name: "local-memory-test",
+    isAvailable: () => true,
+    generateCompletion: async ({ systemPrompt }) => {
+      assert.doesNotMatch(systemPrompt, /Kamu mengelola memori AI pribadi/);
+      return "Balasan biasa.";
+    },
+  };
+  aiService.providers[provider.name] = provider;
+  try {
+    const result = await aiService.generateReply({ userId: "classifier-local-test", message: "Halo Lucy", preferredProvider: provider.name });
+    assert.equal(result.reply, "Balasan biasa.");
+  } finally {
+    delete aiService.providers[provider.name];
+  }
+});
+
+test("OpenRouter retries empty length response with larger token budget", async () => {
+  const provider = new OpenRouterProvider();
+  const originalKey = config.openRouterApiKey;
+  const axiosModule = await import("axios");
+  const originalPost = axiosModule.default.post;
+  const requests = [];
+  config.openRouterApiKey = "test-key";
+  axiosModule.default.post = async (_url, payload) => {
+    requests.push(payload);
+    return {
+      data: {
+        choices: [{
+          finish_reason: requests.length === 1 ? "length" : "stop",
+          message: { content: requests.length === 1 ? "" : "Lucy sudah bisa jawab." },
+        }],
+      },
+    };
+  };
+  try {
+    const reply = await provider.generateCompletion({ systemPrompt: "system", messages: [{ role: "user", content: "halo" }], maxTokens: 700 });
+    assert.equal(reply, "Lucy sudah bisa jawab.");
+    assert.equal(requests.length, 2);
+    assert.equal(requests[0].max_tokens, 700);
+    assert.equal(requests[1].max_tokens, 1024);
+    assert.deepEqual(requests[0].reasoning, { effort: "none", exclude: true });
+  } finally {
+    config.openRouterApiKey = originalKey;
+    axiosModule.default.post = originalPost;
+  }
+});
+
 test("AI Service: Retries quota errors with smaller cap and avoids fallback for other errors", async () => {
   const calls = [];
   aiService.providers.test = {
@@ -214,8 +292,54 @@ test("Fallback responder answers where-we-are question", () => {
 test("Fallback responder tolerates common typos in intent words", () => {
   assert.match(buildFallbackReply("kita lg ngobrol dmn sih"), /chat lewat Discord/i);
   assert.match(buildFallbackReply("kmu tau nam ak siapa"), /Lucy/i);
-  assert.match(buildFallbackReply("aku blm nangkep nih"), /belum menangkap maksudmu/i);
+  assert.match(buildFallbackReply("aku blm nangkep nih"), /bingung|maksudmu|konteksnya/i);
   assert.match(buildFallbackReply("kalau fitur kamu ad ap aja"), /Fiturku:/i);
+});
+
+test("Short Indonesian pings route as simple chat, not rigid fallback", () => {
+  for (const ping of ["p", "pp", "oi", "woi", "test"]) {
+    assert.equal(isSimpleChatMessage(ping), true);
+    assert.doesNotMatch(buildFallbackReply(ping), /belum menangkap maksudmu|Bisa jelaskan sedikit lagi/i);
+  }
+});
+
+test("Reply sanitizer trims stray edge quotes and preserves internal quotes", () => {
+  assert.equal(removeStageDirections('ceritain?"'), "ceritain?");
+  assert.equal(removeStageDirections('Dia bilang "ayo" tadi.'), 'Dia bilang "ayo" tadi.');
+});
+
+test("Lucy persona prompt forbids invented history and generic assistant/counselor templates", () => {
+  const prompt = buildLucyPersonaPriorityBlock();
+  assert.match(prompt, /Dilarang mengklaim percakapan tadi\/kemarin/i);
+  assert.match(prompt, /memori terverifikasi/i);
+  assert.match(prompt, /template produktivitas\/konselor/i);
+  assert.match(prompt, /Ada yang bisa aku bantu\?/i);
+});
+
+test("Proactive copy prefers AI and uses template fallback only when provider fails", async () => {
+  const service = new ProactiveThoughtService({ ownerKey: `ai-copy-${Date.now()}` });
+  service.targetUserId = `ai-copy-user-${Date.now()}`;
+  const provider = {
+    name: "natural-copy-test",
+    isAvailable: () => true,
+    generateCompletion: async () => "Hmph, backend-mu sudah lolos tes integrasi belum?",
+  };
+  const generated = await service.generateSpontaneousText(provider);
+  assert.match(generated, /tes integrasi/);
+  assert.equal(SPAM_TEMPLATES[0].includes(generated), false);
+
+  provider.generateCompletion = async () => { throw new Error("provider offline"); };
+  const fallback = await service.generateSpontaneousText(provider);
+  assert.ok(fallback);
+  assert.equal(SPAM_TEMPLATES[0].includes(fallback), true);
+});
+
+test("Fallback responder varies Lucy-style replies without repeating consecutively", () => {
+  const first = buildFallbackReply("zqxv");
+  const second = buildFallbackReply("zqxv");
+  assert.notEqual(first, second);
+  assert.match(first + second, /aku|Lucy|Duh|Hmm|Eh/i);
+  assert.doesNotMatch(first, /belum menangkap maksudmu|Bisa jelaskan sedikit lagi/i);
 });
 
 test("Fallback responder answers edit access questions directly", () => {

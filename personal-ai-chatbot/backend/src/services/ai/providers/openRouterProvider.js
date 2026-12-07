@@ -17,30 +17,36 @@ export class OpenRouterProvider extends BaseAIProvider {
       throw new Error("OpenRouter API key is not configured");
     }
 
-    const payload = {
-      model,
-      max_tokens: maxTokens,
-      messages: [
-        { role: "system", content: systemPrompt },
-        ...messages,
-      ],
-    };
-
     try {
-      const response = await axios.post(config.openRouterUrl, payload, {
-        headers: {
-          Authorization: `Bearer ${config.openRouterApiKey}`,
-          "Content-Type": "application/json",
-          "HTTP-Referer": "https://github.com/ichsanallfa/personal-ai-chatbot",
-          "X-Title": "Lucy AI Assistant",
-        },
-        timeout: 30000,
-      });
+      const request = async (tokenLimit) => {
+        const response = await axios.post(config.openRouterUrl, {
+          model,
+          max_tokens: Math.max(512, tokenLimit),
+          reasoning: { effort: "none", exclude: true },
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...messages,
+          ],
+        }, {
+          headers: {
+            Authorization: `Bearer ${config.openRouterApiKey}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://github.com/ichsanallfa/personal-ai-chatbot",
+            "X-Title": "Lucy AI Assistant",
+          },
+          timeout: 30000,
+        });
+        return response.data?.choices?.[0];
+      };
 
-      const choice = response.data?.choices?.[0];
+      let choice = await request(maxTokens);
+      if (choice?.finish_reason === "length" && (typeof choice.message?.content !== "string" || !choice.message.content.trim())) {
+        choice = await request(1024);
+      }
+
       const reply = choice?.message?.content;
       if (typeof reply !== "string" || !reply.trim()) {
-        const reason = choice?.finish_reason || response.data?.error?.message || "no text content returned";
+        const reason = choice?.finish_reason || "no text content returned";
         throw new Error(`OpenRouter returned no text for model ${model}: ${reason}`);
       }
       return reply.trim();

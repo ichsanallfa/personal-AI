@@ -24,8 +24,8 @@ Proyek ini dibangun dengan arsitektur modular menggunakan Node.js backend, React
 ### 2. Sistem Memori Berlapis
 - Core Memory: Identitas, kepribadian, dan aturan dasar Lucy
 - User Memory: Fakta jangka panjang tentang pengguna seperti preferensi dan hobi
-- Session Memory: Konteks percakapan dalam 2 jam terakhir
-- Temporary Memory: Cache sementara untuk optimasi performa
+- Session Memory: Konteks percakapan terpilih untuk penyusunan prompt
+- Temporary Memory: Konteks sementara; retensi dikendalikan layanan memori
 
 ### 3. Pengingat Cerdas
 - Parsing bahasa natural ("15 menit lagi", "jam 22:00", "besok pagi")
@@ -51,8 +51,8 @@ Proyek ini dibangun dengan arsitektur modular menggunakan Node.js backend, React
 - AI Providers: OpenRouter, Google Gemini, OpenAI
 - Bot Frameworks: Discord.js, node-telegram-bot-api
 - VTube Studio API melalui WebSocket
-- Security: JWT, bcrypt, express-rate-limit
-- Storage: JSON file-based dengan atomic writes
+- Security: JWT authentication, service keys, authorization middleware, and in-app rate limiting
+- Storage: SQLite (`better-sqlite3`) untuk data runtime dan memori terstruktur; JSON masih dipakai untuk kompatibilitas/proyeksi dan beberapa data file.
 
 ### Frontend
 - React dan Vite
@@ -63,7 +63,7 @@ Proyek ini dibangun dengan arsitektur modular menggunakan Node.js backend, React
 ## Instalasi
 
 ### Prasyarat
-- Node.js versi 16 atau lebih baru
+- Node.js versi 20 atau lebih baru (disarankan; cocokkan dengan `engines` proyek bila ditambahkan)
 - npm atau yarn
 - VTube Studio jika ingin menggunakan fitur avatar
 
@@ -113,7 +113,8 @@ NODE_ENV=development
 
 # AI Providers (minimal 1 harus diisi)
 AI_PROVIDER=openrouter
-AI_MODEL=deepseek/deepseek-chat
+AI_MODEL=openrouter/free
+AI_MEMORY_CLASSIFIER_ENABLED=false
 OPENROUTER_API_KEY=your_openrouter_key
 GEMINI_API_KEY=your_gemini_key
 OPENAI_API_KEY=your_openai_key
@@ -181,19 +182,19 @@ Aplikasi web akan tersedia di http://localhost:5173
 
 #### Discord Bot
 ```bash
-node backend/discordBot.js
+npm --prefix backend run bot:discord
 ```
 
 #### Telegram Bot
 ```bash
-node backend/telegramBot.js
+npm --prefix backend run bot:telegram
 ```
 
-Tips: Gunakan process manager seperti PM2 untuk produksi:
+Untuk produksi, jalankan tiap proses dengan process manager (misalnya PM2) atau service manager OS:
 ```bash
-pm2 start backend/src/server.js --name "lucy-backend"
-pm2 start backend/discordBot.js --name "lucy-discord"
-pm2 start backend/telegramBot.js --name "lucy-telegram"
+pm2 start "npm --prefix backend start" --name lucy-backend
+pm2 start "npm --prefix backend run bot:discord" --name lucy-discord
+pm2 start "npm --prefix backend run bot:telegram" --name lucy-telegram
 ```
 
 ## Pengujian
@@ -248,20 +249,19 @@ personal-ai-chatbot/
 │   │   ├── middlewares/       # Auth, validation, error handling
 │   │   ├── routes/            # API routes
 │   │   ├── services/          # Business logic (AI, auth, memory, reminder, vtube)
-│   │   ├── storage/           # JSON storage handler
+│   │   ├── storage/           # SQLite and JSON storage handlers
 │   │   └── utils/             # Utility functions
 │   ├── data/                  # Data storage (git-ignored)
 │   ├── test/                  # Test files
 │   ├── discordBot.js          # Discord bot entry point
 │   ├── telegramBot.js         # Telegram bot entry point
-│   └── server.js              # Legacy server (deprecated)
+│   └── server.js              # Backend entry point
 ├── frontend/                   # Frontend React + Vite
 │   ├── src/
 │   │   ├── components/        # React components
 │   │   ├── assets/            # Static assets
 │   │   └── App.jsx            # Main app component
 │   └── public/                # Public assets
-└── osu-player/                # osu! integration (optional)
 ```
 
 ## Keamanan

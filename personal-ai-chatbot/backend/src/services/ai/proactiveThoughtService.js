@@ -112,9 +112,11 @@ export const isWithinQuietHours = (wibHour, start = 23, end = 7) => {
 };
 
 export class ProactiveThoughtService {
-  constructor({ transport = null, ownerKey = null, outbox = null, deliveryAdapter = null } = {}) {
+  constructor({ transport = null, ownerKey = null, outbox = null, deliveryAdapter = null, randomFn = Math.random } = {}) {
     this.enabled = true;
     this.intervalHandle = null;
+    this.randomFn = randomFn;
+    this.checkIntervalMs = 60 * 1000;
     // Keep service creation distinct from owner activity; otherwise startup falsely resets idle timer.
     this.lastSpokenAt = Date.now() - 24 * 60 * 60 * 1000;
     this.lastUserMessageAt = this.lastSpokenAt;
@@ -127,7 +129,9 @@ export class ProactiveThoughtService {
     this.activeDiscordChannelId = config.discordFallbackChannelId || null;
     this.currentCooldownMs = this.getRandomCooldown();
     // Minimum silence before reaching out (default: 10 minutes, configurable via PROACTIVE_IDLE_MINUTES)
-    this.minIdleTimeMs = (parseInt(process.env.PROACTIVE_IDLE_MINUTES, 10) || 10) * 60 * 1000;
+    this.minIdleTimeMs = config.proactiveIdleMinMinutes * 60 * 1000;
+    this.maxIdleTimeMs = Math.max(this.minIdleTimeMs, config.proactiveIdleMaxMinutes * 60 * 1000);
+    this.outreachChance = config.proactiveOutreachChance;
     // Delay waiting for owner's response to Stage 0 before escalating to seeking/spam (default: 5 minutes)
     this.waitingForAnswerMs = (parseInt(process.env.PROACTIVE_WAIT_MINUTES, 10) || 5) * 60 * 1000;
     this.nextEligibleAt = this.lastUserMessageAt + this.minIdleTimeMs;
@@ -272,8 +276,10 @@ export class ProactiveThoughtService {
     this.lastInitialMode = null;
     this.lastUserMessageAt = Date.now();
     this.lastSpokenAt = Date.now();
+    this.minIdleTimeMs = config.proactiveIdleMinMinutes * 60 * 1000 + this.randomFn() * (this.maxIdleTimeMs - config.proactiveIdleMinMinutes * 60 * 1000);
     this.currentCooldownMs = this.getRandomCooldown();
     this.nextEligibleAt = this.lastUserMessageAt + this.minIdleTimeMs;
+    this.lastSchedulerSkipReason = null;
     if (platform === "discord" || platform === "telegram") this.targetPlatform = platform;
     this.outbox.resetUnanswered(this.ownerKey, {
       lastUserActivityAt: this.lastUserMessageAt,
@@ -485,8 +491,10 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
     }
 
     const resolvedProvider = aiProvider || (aiService?.getProvider ? aiService.getProvider() : null);
+    let generationFailed = false;
+    const providerAvailable = Boolean(resolvedProvider && resolvedProvider.name !== "mock" && resolvedProvider.isAvailable?.());
 
-    if (resolvedProvider && resolvedProvider.name !== "mock" && resolvedProvider.isAvailable && resolvedProvider.isAvailable()) {
+    if (providerAvailable) {
       try {
         for (let attempt = 0; attempt < 3; attempt += 1) {
           const reply = await resolvedProvider.generateCompletion({
@@ -500,8 +508,14 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
           if (candidate && !this.isRecentDuplicate(candidate) && !containsGuiltTrippingOrSpam(candidate)) return candidate;
         }
       } catch (err) {
+        generationFailed = true;
         logger.warn(`Proactive LLM generation failed, using curated fallback: ${err.message}`);
       }
+    }
+
+    if (!generationFailed && providerAvailable) {
+      logger.warn("Proactive LLM output rejected by duplicate or safety filters; skipping dispatch instead of sending template.");
+      return null;
     }
 
     // Fallback templates are also filtered; return null rather than repeat stale text.
@@ -839,19 +853,25 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
     this.isShuttingDown = false;
 
     this.restorePersistentState();
-    // Check every interval if next random cooldown has elapsed
-    this.intervalHandle = setInterval(() => {
-      if (this.isShuttingDown || this.schedulerTaskPromise || this.cyclePromise || this.dispatchPromise) return;
-      this.schedulerTaskPromise = this.executeSchedulerTick()
-        .catch((error) => {
-          logger.error(`Proactive scheduler failed: ${error.message}`);
-        })
-        .finally(() => {
-          this.schedulerTaskPromise = null;
-        });
-    }, checkIntervalMs);
-
-    this.intervalHandle.unref();
+    this.checkIntervalMs = checkIntervalMs;
+    const schedule = (delay) => {
+      if (this.isShuttingDown) return;
+      this.intervalHandle = setTimeout(() => {
+        this.intervalHandle = null;
+        if (this.isShuttingDown || this.schedulerTaskPromise || this.cyclePromise || this.dispatchPromise) {
+          schedule(checkIntervalMs);
+          return;
+        }
+        this.schedulerTaskPromise = this.executeSchedulerTick()
+          .catch((error) => logger.error(`Proactive scheduler failed: ${error.message}`))
+          .finally(() => {
+            this.schedulerTaskPromise = null;
+            schedule(checkIntervalMs * (0.75 + this.randomFn() * 0.5));
+          });
+      }, delay);
+      this.intervalHandle.unref();
+    };
+    schedule(checkIntervalMs);
     logger.info("Autonomous Proactive Thought & Spam Scheduler started.");
   }
 
@@ -885,6 +905,10 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
     }
 
     this.lastSchedulerSkipReason = null;
+    if (this.randomFn() > this.outreachChance) {
+      this.lastSchedulerSkipReason = "outreach-probability";
+      return;
+    }
     logger.info(`Proactive scheduler eligible: idle ${status.timeSinceLastSpokenMinutes}m, target ${status.targetPlatform || "none"}.`);
     try {
       const result = await this.triggerSpontaneousThought();
@@ -900,7 +924,7 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
   stopScheduler() {
     this.isShuttingDown = true;
     if (this.intervalHandle) {
-      clearInterval(this.intervalHandle);
+      clearTimeout(this.intervalHandle);
       this.intervalHandle = null;
     }
   }

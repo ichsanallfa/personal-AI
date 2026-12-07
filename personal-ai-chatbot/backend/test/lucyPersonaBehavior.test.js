@@ -7,6 +7,7 @@ import path from "node:path";
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lucy-persona-"));
 process.env.RUNTIME_DIR = path.join(tempRoot, "runtime");
 process.env.SQLITE_DB_PATH = path.join(tempRoot, "persona.sqlite");
+process.env.PROACTIVE_OUTREACH_CHANCE = "1";
 
 const [
   {
@@ -151,7 +152,7 @@ test("Non-simple chat forwards ProposalValidator and CuriosityEngine initiative 
       .prepare("SELECT question, status FROM cognitive_curiosity_proposals WHERE owner_id=? ORDER BY created_at DESC LIMIT 1")
       .get(userId);
     assert.ok(storedCuriosity);
-    assert.equal(storedCuriosity.status, "proposed");
+    assert.equal(storedCuriosity.status, "asked");
   } finally {
     delete aiService.providers[providerName];
   }
@@ -233,16 +234,24 @@ test("ProactiveThoughtService uses memory/active goals context, enforces cooldow
     }
   }
 
-  // LLM guilt-tripping output must be rejected and safely fall back to clean template
+  // Unsafe LLM output must be rejected without replacing it with canned text.
   const guiltProvider = {
     name: "guilt-mock",
     isAvailable: () => true,
     generateCompletion: async () => "Alfaa! P p p! Bales dong, kenapa nyuekin aku terus!",
   };
-  const cleanRes = await service.triggerSpontaneousThought({ force: true, aiProvider: guiltProvider });
-  assert.equal(cleanRes.triggered, true);
-  assert.equal(cleanRes.accepted, true);
-  assert.equal(containsGuiltTrippingOrSpam(cleanRes.message), false);
+  const rejectedRes = await service.triggerSpontaneousThought({ force: true, aiProvider: guiltProvider });
+  assert.equal(rejectedRes.triggered, false);
+  assert.equal(delivered.length, 0);
+
+  const naturalProvider = {
+    name: "natural-copy",
+    isAvailable: () => true,
+    generateCompletion: async () => "Hmph, progres refactor caching API-mu sudah nemu bottleneck belum?",
+  };
+  const naturalRes = await service.triggerSpontaneousThought({ force: true, aiProvider: naturalProvider });
+  assert.equal(naturalRes.triggered, true);
+  assert.match(naturalRes.message, /bottleneck/);
   assert.equal(delivered.length, 1);
 
   // Cooldown must block immediate follow-up when user has not replied

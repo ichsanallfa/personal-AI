@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { memoryService } from "../src/services/memory/memoryService.js";
 import { classifyMemoryCandidate, normalizeForCompare } from "../src/services/memory/memoryClassifier.js";
 import { MEMORY_CATEGORIES } from "../src/config/constants.js";
+import { config } from "../src/config/env.js";
+
+config.aiMemoryClassifierEnabled = true;
 
 test("Memory Classifier: Classify personal preference and importance", () => {
   const result = classifyMemoryCandidate("Saya sangat suka makanan nasi goreng dan matcha latte");

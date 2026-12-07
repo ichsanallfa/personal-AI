@@ -1,5 +1,19 @@
 import { getCurrentTimeInfo } from "../../utils/timeUtils.js";
 
+const fallbackReplies = [
+  "Duh, maksudmu belum ketangkep nih. Coba ceritain dikit lagi, biar aku nggak asal jawab.",
+  "Hmm, aku masih agak bingung, bukan berarti nggak merhatiin ya. Kasih aku petunjuk sedikit?",
+  "Eh, konteksnya kabur buatku. Jelasin ulang sebentar, nanti kubantu beresin.",
+  "Aku belum nyambung sama maksudmu. Bukan nyerah, ya—coba kasih detail dikit.",
+];
+let lastFallbackIndex = -1;
+
+const getFallbackReply = () => {
+  const index = (lastFallbackIndex + 1 + Math.floor(Math.random() * (fallbackReplies.length - 1))) % fallbackReplies.length;
+  lastFallbackIndex = index;
+  return fallbackReplies[index];
+};
+
 const normalizeText = (text) => (text || "")
   .toLocaleLowerCase("id-ID")
   .normalize("NFD")
@@ -69,6 +83,6 @@ export const buildFallbackReply = (message, memoryFacts = []) => {
   }
 
   return lower
-    ? `Aku belum menangkap maksudmu, Alfaa. Bisa jelaskan sedikit lagi?`
-    : `Saya Lucy, asisten pribadi kamu. ${memorySnippet ? `${memorySnippet} ` : ""}Ada yang bisa kubantu lagi?`;
+    ? getFallbackReply()
+    : `Heh, Lucy di sini kok. ${memorySnippet ? `${memorySnippet} ` : "Mau ngobrolin apa?"}`;
 };

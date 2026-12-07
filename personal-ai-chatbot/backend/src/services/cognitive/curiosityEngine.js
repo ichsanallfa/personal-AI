@@ -3,6 +3,7 @@ import { db } from "../../storage/sqliteStorage.js";
 import { ValidationError } from "../../utils/appError.js";
 import { ensureCognitiveSchema, stripPrivateCoT } from "./cognitiveSchema.js";
 import { validateOwnedEvidenceIds } from "./goalManager.js";
+import { selfImprovementManager } from "../evaluation/selfImprovementManager.js";
 
 export const CURIOSITY_RELEVANCE_THRESHOLD = 0.6;
 export const DEFAULT_CURIOSITY_COOLDOWN_MS = 60_000;
@@ -23,6 +24,7 @@ export class CuriosityEngine {
     this.windowMs = windowMs;
     this.maxPerWindow = maxPerWindow;
     ensureCognitiveSchema(this.db);
+    this.dynamicThreshold = database === db;
   }
 
   listProposals(ownerId, { status = null } = {}) {
@@ -90,7 +92,7 @@ export class CuriosityEngine {
     let status = "proposed";
     let suppressionReason = null;
 
-    if (score < this.relevanceThreshold) {
+    if (score < (this.dynamicThreshold ? selfImprovementManager.getActiveConfig().curiosity_threshold : this.relevanceThreshold)) {
       status = "suppressed";
       suppressionReason = "below_relevance_threshold";
     } else {

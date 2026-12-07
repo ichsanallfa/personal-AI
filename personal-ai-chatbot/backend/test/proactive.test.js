@@ -73,6 +73,7 @@ test("Proactive: Prompt builder incorporates user memory and osu progress", () =
   assert.match(prompt, /osu!/i);
 });
 
+
 test("Proactive: Final-stage messages avoid awkward filler", () => {
   const service = new ProactiveThoughtService({ ownerKey: `test-final-stage-${Date.now()}` });
   service.setUnansweredCount(4);

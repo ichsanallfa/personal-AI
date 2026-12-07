@@ -93,13 +93,15 @@ export const recordDiscordUserActivity = (channelId, userId) => {
 	proactiveThoughtService.notifyUserActivity("discord");
 	return session.activityVersion;
 };
-export const scheduleIdleFollowup = (channel, userId, activityVersion) => {
+export const scheduleIdleFollowup = (channel, userId, activityVersion, randomFn = Math.random) => {
 	const key = channel.id;
 	const session = activeSessions.get(key);
 	if (!session || session.userId !== userId || session.activityVersion !== activityVersion) return;
 	clearSessionTimer(session);
 	session.lastBotMessageAt = Date.now();
 	session.timer = null;
+	if (randomFn() > config.discordIdleFollowupChance) return;
+	const delay = config.discordIdleFollowupMinMs + randomFn() * (config.discordIdleFollowupMaxMs - config.discordIdleFollowupMinMs);
 	session.timer = setTimeout(async () => {
 		if (activeSessions.get(key) !== session || session.activityVersion !== activityVersion ||
 			session.idleFollowUpCount >= 1 || session.lastUserMessageAt > session.lastBotMessageAt) return;
@@ -111,7 +113,7 @@ export const scheduleIdleFollowup = (channel, userId, activityVersion) => {
 		} catch (error) {
 			logger.warn(`Discord idle follow-up failed: ${error.message}`);
 		}
-	}, config.discordIdleFollowupMs);
+	}, delay);
 	session.timer.unref?.();
 };
 export const getDiscordActiveSessions = () => [...activeSessions.values()].map((session) => ({ ...session, timer: Boolean(session.timer) }));

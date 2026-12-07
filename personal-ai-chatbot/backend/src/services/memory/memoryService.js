@@ -381,7 +381,7 @@ export class MemoryService {
   async decideMemory({ userId, message, aiProvider = null }) {
     const classification = classifyMemoryCandidate(message);
 
-    if (!aiProvider || aiProvider.name === "mock" || !aiProvider.isAvailable?.()) {
+    if (!config.aiMemoryClassifierEnabled || !aiProvider || aiProvider.name === "mock" || !aiProvider.isAvailable?.()) {
       return { actions: [classification.type === "core"
         ? { type: "long_term", content: message.trim(), category: classification.category, importance: classification.importance }
         : { type: "temporary" }] };
