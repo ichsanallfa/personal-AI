@@ -276,6 +276,13 @@ export const createProactiveOutbox = (database = db) => {
         AND status IN ('pending','sending') LIMIT 1`).get(ownerKey));
     },
 
+    cancelPendingByTopic(ownerKey, topic, now = Date.now()) {
+      const normalized = String(topic || "").trim().toLocaleLowerCase();
+      if (!normalized) return 0;
+      return database.prepare("UPDATE proactive_dispatches SET status='failed',delivery_status='cancelled',last_error_code='topic_muted',updated_at=? WHERE owner_key=? AND status='pending' AND instr(lower(content),?)>0")
+        .run(now, ownerKey, normalized).changes;
+    },
+
     claimDue(workerId, now = Date.now()) {
       const claim = database.transaction(() => {
         const row = database.prepare(`SELECT * FROM proactive_dispatches

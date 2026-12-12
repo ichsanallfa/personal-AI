@@ -8,6 +8,10 @@ export class MemoryRepository {
       throw new Error("SQLite foreign-key enforcement is required");
     }
     database.exec(`
+      CREATE TABLE IF NOT EXISTS muted_topics (
+        owner_id TEXT NOT NULL, topic TEXT NOT NULL, normalized_topic TEXT NOT NULL,
+        muted_at INTEGER NOT NULL, PRIMARY KEY(owner_id, normalized_topic)
+      );
       CREATE TABLE IF NOT EXISTS memory_records (
         owner_id TEXT NOT NULL,
         memory_id TEXT NOT NULL,
@@ -127,7 +131,29 @@ export class MemoryRepository {
   }
 
   list(owner) {
-    return this.database.prepare(`SELECT v.memory_id AS id,v.content,v.category,v.importance,v.created_at AS createdAt,v.updated_at AS updatedAt,r.status,r.deletion_requested_at AS deletionRequestedAt,r.deleted_at AS deletedAt,r.retention_expires_at AS retentionExpiresAt FROM memory_records r JOIN memory_versions v ON v.owner_id=r.owner_id AND v.memory_id=r.memory_id AND v.version_id=r.current_version_id WHERE r.owner_id=? AND r.status<>'deleted' ORDER BY v.created_at,v.memory_id`).all(owner);
+    return this.database.prepare(`SELECT v.memory_id AS id,v.content,v.category,v.importance,v.created_at AS createdAt,v.updated_at AS updatedAt,r.status,r.deletion_requested_at AS deletionRequestedAt,r.deleted_at AS deletedAt,r.retention_expires_at AS retentionExpiresAt FROM memory_records r JOIN memory_versions v ON v.owner_id=r.owner_id AND v.memory_id=r.memory_id AND v.version_id=r.current_version_id WHERE r.owner_id=? AND r.status='active' AND NOT EXISTS (SELECT 1 FROM muted_topics m WHERE m.owner_id=r.owner_id AND instr(lower(v.content),m.normalized_topic)>0) ORDER BY v.created_at,v.memory_id`).all(owner);
+  }
+
+  listMutedTopics(owner) {
+    return this.database.prepare("SELECT topic FROM muted_topics WHERE owner_id=? ORDER BY muted_at").all(owner).map((row) => row.topic);
+  }
+
+  muteTopic(owner, topic, now = Date.now()) {
+    const normalized = topic.trim().toLocaleLowerCase();
+    if (!normalized) return;
+    this.database.prepare("INSERT OR IGNORE INTO muted_topics(owner_id,topic,normalized_topic,muted_at) VALUES(?,?,?,?)")
+      .run(owner, topic.trim(), normalized, now);
+    const rows = this.database.prepare("SELECT r.memory_id,v.content FROM memory_records r JOIN memory_versions v ON v.owner_id=r.owner_id AND v.memory_id=r.memory_id AND v.version_id=r.current_version_id WHERE r.owner_id=? AND r.status='active'").all(owner);
+    for (const row of rows) if (row.content.toLocaleLowerCase().includes(normalized)) this.database.prepare("UPDATE memory_records SET status='disputed' WHERE owner_id=? AND memory_id=?").run(owner, row.memory_id);
+    const tables = new Set(this.database.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row) => row.name));
+    if (tables.has("cognitive_goals")) this.database.prepare("UPDATE cognitive_goals SET status='completed',progress=100,updated_at=? WHERE owner_id=? AND status IN ('active','paused') AND lower(title || ' ' || description) LIKE ?")
+      .run(now, owner, `%${normalized}%`);
+    if (tables.has("cognitive_curiosity_proposals")) this.database.prepare("UPDATE cognitive_curiosity_proposals SET status='suppressed' WHERE owner_id=? AND status IN ('proposed','accepted') AND lower(question || ' ' || knowledge_gap) LIKE ?")
+      .run(owner, `%${normalized}%`);
+    if (tables.has("proactive_dispatches")) {
+      this.database.prepare("UPDATE proactive_dispatches SET status='failed',delivery_status='cancelled',last_error_code='topic_muted',updated_at=? WHERE owner_key=? AND status='pending' AND instr(lower(content),?)>0")
+        .run(now, owner, normalized);
+    }
   }
 
   save(owner, item) {

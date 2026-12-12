@@ -12,13 +12,15 @@ export class OpenAIProvider extends BaseAIProvider {
     return Boolean(config.openaiApiKey);
   }
 
-  async generateCompletion({ systemPrompt, messages, model = "gpt-4o-mini" }) {
+  async generateCompletion({ systemPrompt, messages, model = "gpt-4o-mini", maxTokens = 700, temperature = 0.70 }) {
     if (!this.isAvailable()) {
       throw new Error("OpenAI API key is not configured");
     }
 
     const payload = {
       model,
+      max_tokens: Math.max(1, maxTokens),
+      temperature,
       messages: [
         { role: "system", content: systemPrompt },
         ...messages,

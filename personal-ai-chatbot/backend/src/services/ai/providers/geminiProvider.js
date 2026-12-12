@@ -12,7 +12,7 @@ export class GeminiProvider extends BaseAIProvider {
     return Boolean(config.geminiApiKey);
   }
 
-  async generateCompletion({ systemPrompt, messages, model = "gemini-1.5-flash" }) {
+  async generateCompletion({ systemPrompt, messages, model = "gemini-1.5-flash", maxTokens = 700, temperature = 0.70 }) {
     if (!this.isAvailable()) {
       throw new Error("Gemini API key is not configured");
     }
@@ -24,6 +24,10 @@ export class GeminiProvider extends BaseAIProvider {
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: m.content }],
       })),
+      generationConfig: {
+        maxOutputTokens: Math.max(1, maxTokens),
+        temperature,
+      },
     };
 
     if (systemPrompt) {

@@ -100,10 +100,11 @@ export class GoalManager {
 
   listGoals(ownerId, { status = null } = {}) {
     if (!ownerId) throw new ValidationError("ownerId is required");
+    const muted = this.db.prepare("SELECT topic FROM muted_topics WHERE owner_id=?").all(ownerId).map(({ topic }) => topic.toLocaleLowerCase());
     const rows = status
       ? this.db.prepare("SELECT * FROM cognitive_goals WHERE owner_id=? AND status=? ORDER BY created_at DESC").all(ownerId, status)
       : this.db.prepare("SELECT * FROM cognitive_goals WHERE owner_id=? ORDER BY created_at DESC").all(ownerId);
-    return rows.map((row) => this.formatGoal(row));
+    return rows.filter((row) => !muted.some((topic) => `${row.title} ${row.description}`.toLocaleLowerCase().includes(topic))).map((row) => this.formatGoal(row));
   }
 
   createGoal({ ownerId, title, description = "", evidenceIds = [], progress = 0, allowedFallbackIds = null, now = Date.now() }) {

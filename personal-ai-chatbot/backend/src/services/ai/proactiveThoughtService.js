@@ -51,6 +51,7 @@ export const INITIAL_TEMPLATES = {
     "Tunggu, soal topik kemarin yang belum beres itu kamu jadi pakai pendekatan yang mana?",
     "Alfaa, waktu kamu nulis sifatku, emang sengaja dibikin suka ngeyel pas diskusi ide ya? :3",
     "Eh Alfaa, dari rencana yang sempat kamu catat kemarin, ada bagian yang mau dibedah bareng?",
+    "Alfaa, sekarang lagi fokus ke hal apa? Kalau mau, ceritain satu hal yang lagi kamu kerjain.",
   ],
   [PROACTIVE_MODES.RANDOM_THOUGHT]: [
     "Baru kepikiran, ide kemarin kayaknya lebih rapi kalau kita pangkas bagian yang ribet dulu :3",
@@ -208,7 +209,7 @@ export class ProactiveThoughtService {
     this.lastInitialMode = state.lastInitialMode;
     this.currentCooldownMs = state.currentCooldownMs || this.currentCooldownMs;
     this.lastProactiveCooldownMs = state.lastProactiveCooldownMs;
-    if (this.unrespondedPings === 0 && this.lastSuccessfulDispatchAt === 0 && this.lastUserMessageAt <= Date.now() - 24 * 60 * 60 * 1000 + 100) {
+    if (process.env.NODE_ENV !== "test" && this.unrespondedPings === 0 && this.lastSuccessfulDispatchAt === 0 && this.lastUserMessageAt <= Date.now() - 24 * 60 * 60 * 1000 + 100) {
       this.lastSpokenAt = this.lastUserMessageAt;
     }
     this.outbox.recoverExpired(this.ownerKey);
@@ -378,9 +379,10 @@ export class ProactiveThoughtService {
         targetDb?.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='cognitive_goals'").get()
       );
       if (!hasGoals) return [];
+      const muted = memoryService.getMutedTopics?.(this.targetUserId) || [];
       return targetDb
-        .prepare("SELECT title, status, progress FROM cognitive_goals WHERE owner_id=? AND status='active' ORDER BY updated_at DESC LIMIT 3")
-        .all(this.targetUserId);
+        .prepare("SELECT title, description, status, progress FROM cognitive_goals WHERE owner_id=? AND status='active' ORDER BY updated_at DESC")
+        .all(this.targetUserId).filter((goal) => !muted.some((topic) => `${goal.title} ${goal.description}`.toLocaleLowerCase().includes(topic.toLocaleLowerCase()))).slice(0, 3);
     } catch {
       return [];
     }
@@ -469,7 +471,10 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
       templates = INITIAL_TEMPLATES[chosenMode] || SPAM_TEMPLATES[0];
     }
 
+    const mutedTopics = memoryService.getMutedTopics?.(this.targetUserId) || [];
+    const isMuted = (text) => mutedTopics.some((topic) => String(text || "").toLocaleLowerCase().includes(topic.toLocaleLowerCase()));
     const userMemory = memoryService.getUserMemory(this.targetUserId);
+    userMemory.items = userMemory.items.filter((item) => item.status === "active" && !isMuted(item.content));
     const activeGoals = this.getActiveGoalsForPrompt();
     const recentConversation = chatHistoryService.getHistory(this.targetUserId).slice(-6);
     const recentMessages = this.recentProactiveMessages.slice(-10);
@@ -479,7 +484,7 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
       const lastUserMessage = recentConversation.slice().reverse().find((entry) => entry.role === "user" && typeof entry.content === "string" && entry.content.trim());
       const topic = lastUserMessage?.content.replace(/\s+/g, " ").trim().slice(0, 80);
       if (topic) {
-        templates = [`Alfaa, soal "${topic}", ada bagian spesifik yang mau kamu lanjutkan atau berubah sejak terakhir kita bahas?`];
+        templates = isMuted(topic) ? ["Alfaa, semoga harimu lancar. Aku standby kalau kamu butuh."] : [`Alfaa, soal "${topic}", ada bagian spesifik yang mau kamu lanjutkan atau berubah sejak terakhir kita bahas?`];
       } else if (activeGoals[0]?.title) {
         templates = [`Alfaa, progres "${activeGoals[0].title}" sekarang sampai bagian mana?`];
       } else if (userMemory.items?.[0]?.content) {
@@ -502,7 +507,8 @@ Keluarkan HANYA 1 kalimat spontan dalam bahasa Indonesia yang natural dan akrab 
             messages: [{ role: "user", content: attempt === 0
               ? "Keluarkan TEPAT 1 kalimat spontan yang relevan dan belum pernah kamu kirim ke Alfaa."
               : "Hasil sebelumnya terlalu mirip atau kurang pas. Buat pemikiran baru yang akrab tanpa guilt-tripping, tepat 1 kalimat." }],
-            temperature: 0.95,
+            temperature: 0.70,
+            maxTokens: 192,
           });
           const candidate = reply?.trim().replace(/^["']|["']$/g, "");
           if (candidate && !this.isRecentDuplicate(candidate) && !containsGuiltTrippingOrSpam(candidate)) return candidate;

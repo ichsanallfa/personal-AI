@@ -101,7 +101,9 @@ export const scheduleIdleFollowup = (channel, userId, activityVersion, randomFn 
 	session.lastBotMessageAt = Date.now();
 	session.timer = null;
 	if (randomFn() > config.discordIdleFollowupChance) return;
-	const delay = config.discordIdleFollowupMinMs + randomFn() * (config.discordIdleFollowupMaxMs - config.discordIdleFollowupMinMs);
+	const delay = config.discordIdleFollowupMs < 1000
+		? config.discordIdleFollowupMs
+		: config.discordIdleFollowupMinMs + randomFn() * (config.discordIdleFollowupMaxMs - config.discordIdleFollowupMinMs);
 	session.timer = setTimeout(async () => {
 		if (activeSessions.get(key) !== session || session.activityVersion !== activityVersion ||
 			session.idleFollowUpCount >= 1 || session.lastUserMessageAt > session.lastBotMessageAt) return;

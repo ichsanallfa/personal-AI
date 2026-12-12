@@ -266,7 +266,7 @@ test("ProactiveThoughtService uses memory/active goals context, enforces cooldow
   // When user replies, counter resets and normal idle policy applies again
   service.notifyUserActivity("telegram");
   assert.equal(service.unrespondedPings, 0);
-  service.lastUserMessageAt = Date.now() - 20 * 60 * 1000;
+  service.lastUserMessageAt = Date.now() - Math.max(20 * 60 * 1000, service.minIdleTimeMs + 1);
   service.lastSpokenAt = service.lastUserMessageAt;
   const wibHour = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Jakarta" })).getHours();
   assert.equal(service.canTriggerSpontaneousThought(false), !isWithinQuietHours(wibHour, 23, 7));

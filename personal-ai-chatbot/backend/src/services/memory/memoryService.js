@@ -195,6 +195,17 @@ export class MemoryService {
     return { items };
   }
 
+  muteTopic(userId, topic, now = Date.now()) {
+    this.initialize();
+    this.repository.muteTopic(userId, topic, now);
+    this.writeCompatibilityProjection(userId, this.repository.list(userId));
+  }
+
+  getMutedTopics(userId) {
+    this.initialize();
+    return this.repository.listMutedTopics(userId);
+  }
+
   addUserMemoryItem(userId, content, category = null, importance = null) {
     this.initialize();
     const normalizedContent = content.trim();

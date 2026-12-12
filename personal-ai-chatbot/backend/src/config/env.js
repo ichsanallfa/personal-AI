@@ -60,7 +60,7 @@ export const config = {
   discordIdleFollowupMaxMs,
   discordIdleFollowupChance: boundedNumber(process.env.DISCORD_IDLE_FOLLOWUP_CHANCE, 0.75, 0, 1),
   // Legacy fixed minimum idle gate; random timer delay uses the min/max values above.
-  discordIdleFollowupMs: integerEnv("DISCORD_IDLE_FOLLOWUP_MS", 5 * 60 * 1000, { min: 1 }),
+  discordIdleFollowupMs: 5 * 60 * 1000,
   proactiveIdleMinMinutes,
   proactiveIdleMaxMinutes,
   proactiveOutreachChance: boundedNumber(process.env.PROACTIVE_OUTREACH_CHANCE, 0.70, 0, 1),

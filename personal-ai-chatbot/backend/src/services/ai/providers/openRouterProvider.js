@@ -12,7 +12,7 @@ export class OpenRouterProvider extends BaseAIProvider {
     return Boolean(config.openRouterApiKey);
   }
 
-  async generateCompletion({ systemPrompt, messages, model = config.aiModel, maxTokens = 700 }) {
+  async generateCompletion({ systemPrompt, messages, model = config.aiModel, maxTokens = 700, temperature = 0.70 }) {
     if (!this.isAvailable()) {
       throw new Error("OpenRouter API key is not configured");
     }
@@ -21,7 +21,8 @@ export class OpenRouterProvider extends BaseAIProvider {
       const request = async (tokenLimit) => {
         const response = await axios.post(config.openRouterUrl, {
           model,
-          max_tokens: Math.max(512, tokenLimit),
+          max_tokens: Math.max(1, tokenLimit),
+          temperature,
           reasoning: { effort: "none", exclude: true },
           messages: [
             { role: "system", content: systemPrompt },
@@ -39,10 +40,7 @@ export class OpenRouterProvider extends BaseAIProvider {
         return response.data?.choices?.[0];
       };
 
-      let choice = await request(maxTokens);
-      if (choice?.finish_reason === "length" && (typeof choice.message?.content !== "string" || !choice.message.content.trim())) {
-        choice = await request(1024);
-      }
+      const choice = await request(maxTokens);
 
       const reply = choice?.message?.content;
       if (typeof reply !== "string" || !reply.trim()) {

@@ -329,6 +329,8 @@ test("Proactive copy prefers AI and uses template fallback only when provider fa
   assert.equal(SPAM_TEMPLATES[0].includes(generated), false);
 
   provider.generateCompletion = async () => { throw new Error("provider offline"); };
+  service.recentProactiveMessages = [];
+  service.lastInitialMode = null;
   const fallback = await service.generateSpontaneousText(provider);
   assert.ok(fallback);
   assert.equal(SPAM_TEMPLATES[0].includes(fallback), true);

@@ -78,6 +78,11 @@ export class CuriosityEngine {
       knowledgeGap || sanitizedReasoning?.missingEvidenceNote || sanitizedReasoning?.uncertainty?.reason || "Clarification needed"
     ).trim();
 
+    const mutedTopics = this.db.prepare("SELECT topic FROM muted_topics WHERE owner_id=?").all(ownerId).map(({ topic }) => topic.toLocaleLowerCase());
+    if (mutedTopics.some((topic) => `${resolvedQuestion} ${resolvedGap} ${contextMemories.map((item) => item.content).join(" ")}`.toLocaleLowerCase().includes(topic))) {
+      return { accepted: false, status: "suppressed", reason: "muted_topic", proposal: null };
+    }
+
     if (!resolvedQuestion) {
       return { accepted: false, status: "suppressed", reason: "empty_question", proposal: null };
     }

@@ -6,6 +6,20 @@ import { NotFoundError, ValidationError } from "../../utils/appError.js";
 import { ensureCognitiveSchema, stripPrivateCoT } from "./cognitiveSchema.js";
 import { validateOwnedEvidenceIds } from "./goalManager.js";
 
+const DAILY_CHECKIN_PATTERN = /\b(?:baru\s+(?:sampai|sampe|nyampe|nyampai)(?:\s+(?:rumah|rmh|kost|kos|kantor))?|baru\s+pulang|(?:maaf|sori|sorry|sory)\s+(?:baru|telat)\s+balas|lagi\s+di\s+jalan|masih\s+di\s+jalan|baru\s+bangun|lagi\s+makan|baru\s+makan|capek|kelelahan|ngantuk)\b/i;
+const DISALLOWED_CHECKIN_STANCES = new Set(["challenge", "skeptical", "risk_check"]);
+
+export function isDailyCheckInMessage(message) {
+  return typeof message === "string" && DAILY_CHECKIN_PATTERN.test(message.trim());
+}
+
+export function selectSafeStance({ message = "", mood = "neutral", isDailyCheckIn = isDailyCheckInMessage(message) } = {}) {
+  if (isDailyCheckIn) return "hangat_natural";
+  if (mood === "grumpy") return "tegas_ringkas";
+  if (mood === "annoyed") return "singkat_playful";
+  return "hangat_natural";
+}
+
 // D-04 Hard Separation: DecisionEngine NEVER executes actions or calls external adapters.
 export class DecisionEngine {
   constructor({ database = db, approvalManager = null } = {}) {
@@ -40,6 +54,7 @@ export class DecisionEngine {
     allowedFallbackIds = null,
     actionType = "read_only",
     expectedOutcome = {},
+    messageType = null,
     now = Date.now(),
   }) {
     if (!ownerId || !traceId) throw new ValidationError("ownerId and traceId are required");
@@ -66,6 +81,11 @@ export class DecisionEngine {
     const validatedEvidence = validateOwnedEvidenceIds(this.db, ownerId, evidenceIds, { allowedFallbackIds });
     // Backend authoritatively classifies risk per D-07; ignores any caller/LLM risk hint
     const { riskLevel } = this.approvalManager.classifyRisk(actionType);
+    const checkInContext = messageType === "daily_checkin" || expectedOutcome?.messageType === "daily_checkin" || isDailyCheckInMessage(expectedOutcome?.userMessage);
+    const trimmedOption = selectedOption.trim();
+    const resolvedOption = checkInContext && DISALLOWED_CHECKIN_STANCES.has(trimmedOption.toLowerCase())
+      ? "respond_naturally"
+      : trimmedOption;
     const sanitizedAlternatives = stripPrivateCoT(alternatives);
     const sanitizedExpected = stripPrivateCoT(expectedOutcome);
     const decisionId = `dec_${randomUUID()}`;
@@ -81,7 +101,7 @@ export class DecisionEngine {
         ownerId,
         traceId,
         goalId || null,
-        selectedOption.trim(),
+        resolvedOption,
         JSON.stringify(sanitizedAlternatives),
         JSON.stringify(validatedEvidence),
         riskLevel,
