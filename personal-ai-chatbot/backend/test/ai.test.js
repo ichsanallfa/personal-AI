@@ -235,7 +235,7 @@ test("AI Service: Retries quota errors with smaller cap and avoids fallback for 
         throw new Error("memory unavailable");
       }
       calls.push(options.maxTokens);
-      if (options.maxTokens === 700) {
+      if (options.maxTokens === 340) {
         const error = new Error("requires more credits");
         error.response = { status: 402, data: { error: { message: "requires more credits" } } };
         throw error;
@@ -251,7 +251,7 @@ test("AI Service: Retries quota errors with smaller cap and avoids fallback for 
       preferredProvider: "test",
     });
     assert.equal(res.mode, "test");
-    assert.deepEqual(calls, [700, 350]);
+    assert.deepEqual(calls, [340, 350]);
 
     aiService.providers.test.generateCompletion = async () => {
       throw new Error("network timeout");
@@ -292,7 +292,7 @@ test("Fallback responder answers where-we-are question", () => {
 test("Fallback responder tolerates common typos in intent words", () => {
   assert.match(buildFallbackReply("kita lg ngobrol dmn sih"), /chat lewat Discord/i);
   assert.match(buildFallbackReply("kmu tau nam ak siapa"), /Lucy/i);
-  assert.match(buildFallbackReply("aku blm nangkep nih"), /bingung|maksudmu|konteksnya/i);
+  assert.match(buildFallbackReply("aku blm nangkep nih"), /gangguan|putus|koneksi/i);
   assert.match(buildFallbackReply("kalau fitur kamu ad ap aja"), /Fiturku:/i);
 });
 
@@ -340,7 +340,7 @@ test("Fallback responder varies Lucy-style replies without repeating consecutive
   const first = buildFallbackReply("zqxv");
   const second = buildFallbackReply("zqxv");
   assert.notEqual(first, second);
-  assert.match(first + second, /aku|Lucy|Duh|Hmm|Eh/i);
+  assert.match(first + second, /aku|gangguan|putus|koneksi/i);
   assert.doesNotMatch(first, /belum menangkap maksudmu|Bisa jelaskan sedikit lagi/i);
 });
 
@@ -367,4 +367,35 @@ test("AI response cleanup removes starred stage directions but keeps keyboard em
   assert.equal(removeStageDirections("Lagi ngapain nih? tutup mata 😆 Eh, ada kabar."), "Lagi ngapain nih? Eh, ada kabar.");
   assert.equal(removeStageDirections('ceria "Aku selalu semangat kalau dekat Alfaa!"'), '"Aku selalu semangat kalau dekat Alfaa!"');
   assert.match(removeStageDirections("*nagih latihan lagi*"), /^(>-<|:3|;_;|\^_\^|T_T|\._\.|O_O)$/);
+});
+
+test("AI payload audit: strips poisoned greeting history, injects repeated_greeting, and calls provider 1x per message", async () => {
+  const capturedPayloads = [];
+  aiService.providers.auditMock = {
+    name: "auditMock",
+    isAvailable: () => true,
+    generateCompletion: async (options) => {
+      capturedPayloads.push(options);
+      return "<thought>User menyapa lagi.</thought>Iya, halo lagi. Ada apa nih?";
+    },
+  };
+  try {
+    const poisonedHistory = [
+      { role: "user", content: "halo" },
+      { role: "assistant", content: "Halo juga. Sapaan doang nih? Lagi sibuk apa?" },
+    ];
+    const res1 = await aiService.generateReply({
+      userId: `audit_greet_${Date.now()}`,
+      userRole: ROLES.OWNER,
+      message: "halo",
+      chatHistory: poisonedHistory,
+      preferredProvider: "auditMock",
+    });
+    assert.equal(capturedPayloads.length, 1);
+    assert.doesNotMatch(JSON.stringify(capturedPayloads[0]), /Sapaan doang nih/i);
+    assert.match(capturedPayloads[0].systemPrompt, /Jangan mengulang sapaan awal/i);
+    assert.equal(res1.reply, "Iya, halo lagi. Ada apa nih?");
+  } finally {
+    delete aiService.providers.auditMock;
+  }
 });

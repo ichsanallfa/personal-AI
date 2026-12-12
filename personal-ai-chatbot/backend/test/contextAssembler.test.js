@@ -51,9 +51,9 @@ test("context policy locks Indonesian, natural spelling, short casual replies, a
 });
 
 test("casual, short, and technical messages receive stable token allocations", () => {
-  assert.equal(getConversationTokenLimit("Halo"), 220);
-  assert.equal(getConversationTokenLimit("kalau kamu?"), 220);
-  assert.equal(getConversationTokenLimit("ceritakan pendapatmu tentang musik"), 220);
+  assert.equal(getConversationTokenLimit("Halo"), 340);
+  assert.equal(getConversationTokenLimit("kalau kamu?"), 340);
+  assert.equal(getConversationTokenLimit("ceritakan pendapatmu tentang musik"), 340);
   assert.ok(getConversationTokenLimit("jelaskan arsitektur API ini") >= 512);
   assert.ok(getConversationTokenLimit("debug TypeScript dan perbaiki error kode") >= 512);
   assert.ok(LLM_TEMPERATURE >= 0.65 && LLM_TEMPERATURE <= 0.75);
@@ -74,8 +74,8 @@ test("simple greeting skips expensive retrieval and calls mock provider once", a
   assert.equal(result.reply, "hello");
   assert.equal(calls, 1);
   assert.equal(retrievals, 1);
-  assert.equal(optionsSeen.maxTokens, 220);
-  assert.equal(optionsSeen.temperature, 0.70);
+  assert.equal(optionsSeen.maxTokens, 340);
+  assert.equal(optionsSeen.temperature, 0.82);
   assert.match(optionsSeen.systemPrompt, /maksimal 1–3 kalimat pendek/);
   __testHooks.goalManager.listGoals = originalListGoals;
   delete __testHooks.goalManager.getActiveGoals;

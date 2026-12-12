@@ -1,10 +1,9 @@
 import { getCurrentTimeInfo } from "../../utils/timeUtils.js";
 
 const fallbackReplies = [
-  "Duh, maksudmu belum ketangkep nih. Coba ceritain dikit lagi, biar aku nggak asal jawab.",
-  "Hmm, aku masih agak bingung, bukan berarti nggak merhatiin ya. Kasih aku petunjuk sedikit?",
-  "Eh, konteksnya kabur buatku. Jelasin ulang sebentar, nanti kubantu beresin.",
-  "Aku belum nyambung sama maksudmu. Bukan nyerah, ya—coba kasih detail dikit.",
+  "Koneksi ke otak AI lagi gangguan sebentar. Coba kirim ulang pesanmu nanti ya.",
+  "Maaf, jaringan ke layanan AI lagi putus. Tunggu sebentar lalu coba lagi.",
+  "Lagi ada gangguan koneksi ke provider AI, jadi aku belum bisa merespons normal sekarang.",
 ];
 let lastFallbackIndex = -1;
 

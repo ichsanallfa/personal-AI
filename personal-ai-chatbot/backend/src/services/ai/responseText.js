@@ -1,5 +1,5 @@
 const KEYBOARD_EMOTES = [">-<", ":3", ";_;", "^_^", "T_T", "._.", "O_O"];
-const TRAILING_EMOTE_PATTERN = /\s*(>-<|:3|;_;|\^_\^|T_T|\._\.|O_O)\s*$/;
+const TRAILING_EMOTE_PATTERN = /\s*(>-<|:3|;_;|\^_\^|\^\^|UwU|T_T|\._\.|O_O)\s*/gi;
 const CLOSED_THOUGHT_PATTERN = /<thought>([\s\S]*?)<\/thought>/gi;
 const UNCLOSED_THOUGHT_PATTERN = /<thought>[\s\S]*$/i;
 
@@ -35,19 +35,10 @@ export const extractThoughtAndSanitize = (text, { recentAssistantReplies = [], f
     })
     .trim();
 
-  const currentEmote = result.match(TRAILING_EMOTE_PATTERN)?.[1];
-  if (currentEmote && Array.isArray(recentAssistantReplies) && recentAssistantReplies.length > 0) {
-    const recentEmotes = recentAssistantReplies
-      .slice(-2)
-      .map((reply) => String(reply || "").match(TRAILING_EMOTE_PATTERN)?.[1])
-      .filter(Boolean);
-    if (recentEmotes.includes(currentEmote)) {
-      result = result.replace(TRAILING_EMOTE_PATTERN, "").replace(/\s{2,}/g, " ").trim();
-    }
-  }
+  result = result.replace(TRAILING_EMOTE_PATTERN, " ").replace(/\s{2,}/g, " ").trim();
 
   if (!result && raw.trim()) {
-    result = thoughts.length > 0 ? fallbackText : KEYBOARD_EMOTES[Math.floor(Math.random() * KEYBOARD_EMOTES.length)];
+    result = thoughts.length > 0 ? fallbackText : "Oke.";
   }
   return { text: result, thought: thoughts.length ? thoughts.join("\n") : null };
 };

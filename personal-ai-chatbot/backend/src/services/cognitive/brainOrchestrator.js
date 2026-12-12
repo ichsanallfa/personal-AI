@@ -22,6 +22,9 @@ const BRAINSTORMING_INTENT = /(?:ada\s+ide|ide\s+project|ide\s+proyek|enaknya\s+
 const TECHNICAL_INTENT = /(?:\b(?:code|coding|debug|implement|architecture|javascript|typescript|python|node(?:\.?js)?|api|database|sql|bug|algoritma|teknis|kode|error)\b|```)/i;
 const FRICTION_SIGNAL = /(?:bukan\s+itu|sudah\s+selesai|udah\s+selesai|tidak\s+sesuai|nggak\s+sesuai|kenapa\s+bahas\s+itu\s+lagi|salah\s+paham)/i;
 const DIRECT_QUESTION_PATTERN = /(?:\?|\b(?:dimana|dmn|di\s*mana|gimana|bagaimana|apa|kenapa|maksudnya|maksud\s+ku|maksudku|berarti|jadi)\b)/i;
+const GREETING_PATTERN = /^(?:hi|hello|hey|halo|hai|pagi|siang|sore|malam|assalamualaikum|yo|p+|oi+|woi+)[.!?\s]*$/i;
+const SQL_PURGE_PATTERN = /(?:hapus|lupakan|bersihkan|delete|buang)\s+(?:semua\s+)?(?:memori|ingatan|data|catatan|topik|tentang|soal)?\s*([^\n.!?]{2,})/i;
+const SQL_INSPECT_PATTERN = /(?:(?:cek|lihat|tampilkan|cari|query)\s+.*(?:sql|database|db|tabel)|^\s*(?:SELECT|WITH)\b)/i;
 const normalizeTopic = (value) => String(value || "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 export class BrainOrchestrator {
@@ -155,17 +158,53 @@ export class BrainOrchestrator {
     const directAnswerGuidance = isDirectQuestion
       ? "User sedang bertanya dan menunggu jawaban langsung, BUKAN meminta ditanya balik. Kalimat pertama wajib langsung menjawab atau mengonfirmasi dengan tegas beserta penjelasan intinya. DILARANG mengulang pertanyaan user sebagai '...kan?', DILARANG menawarkan menu pilihan A/B, dan jangan membalik kepemilikan proyek."
       : null;
-    const stance = isMemoryCheck ? "memory_check" : isBrainstorming ? "brainstorming_ide" : botSelfQuery ? "bot_self_query" : selectSafeStance({ message: text, mood, isDailyCheckIn });
+    const isGreeting = conversationPhase === "sapaan_ringan" && GREETING_PATTERN.test(text);
+    let greetingStreak = 0;
+    if (isGreeting) {
+      greetingStreak = 1;
+      for (let i = history.length - 1; i >= 0; i--) {
+        const entry = history[i];
+        if (entry?.role === "assistant") continue;
+        if (entry?.role === "user" && typeof entry.content === "string" && GREETING_PATTERN.test(entry.content.trim())) {
+          greetingStreak += 1;
+        } else {
+          break;
+        }
+      }
+    }
+    const isRepeatedGreeting = greetingStreak >= 2;
+    const gapMinutes = row?.updated_at ? Math.round((now - row.updated_at) / 60_000) : null;
+    const gapNote = gapMinutes !== null && gapMinutes >= 5 ? `, jeda ${gapMinutes} menit sejak chat terakhir` : "";
+    const greetingGuidance = greetingStreak >= 3
+      ? `Sapaan ke-${greetingStreak} berturut-turut: reaksi deadpan sangat singkat (maksimal 5–12 kata, misalnya komentar datar bahwa user cuma tes atau spam sapaan), wajib berbeda dari balasan sebelumnya. DILARANG menyinggung proyek.`
+      : greetingStreak === 2
+        ? "Sapaan ke-2 berturut-turut: reaksi heran atau menyindir halus (1 kalimat pendek) bahwa user baru saja menyapa barusan. DILARANG mengulang sapaan awal atau menyinggung proyek."
+        : isGreeting
+          ? `Sapaan pertama (mood Lucy: ${mood}${gapNote}): sapa singkat dan santai (1 kalimat). DILARANG menyinggung proyek atau menawarkan bantuan.`
+          : null;
+    const stance = isMemoryCheck ? "memory_check" : isRepeatedGreeting ? "repeated_greeting" : isBrainstorming ? "brainstorming_ide" : botSelfQuery ? "bot_self_query" : selectSafeStance({ message: text, mood, isDailyCheckIn });
     const botSelfGuidance = botSelfQuery
       ? "Pertanyaan ini ditujukan kepada Lucy. Jawab tentang pikiran atau pendapat Lucy secara langsung dari sudut pandang diri Lucy, bukan mewawancarai balik user dan bukan mengulang pertanyaan yang sama. " +
         (userHasNoCuriosity ? "User sudah menyatakan tidak punya rasa penasaran atau topik. Hormati itu dan jangan menanyakan rasa penasaran itu lagi. " : "Berikan jawaban singkat yang tulus dan natural. ") +
         (/penasaran/i.test(text) && activeMemories.length === 0 ? "Tidak ada topik aktif baru di memori. DILARANG mengungkit topik atau proyek yang sudah selesai/dibisukan. Tanyakan hal ringan yang benar-benar baru (misalnya aktivitas santai, musik/game, atau ide segar yang belum pernah dibahas)." : "")
       : null;
+    const purgeMatch = text.match(SQL_PURGE_PATTERN);
+    const sqlInspectMatch = SQL_INSPECT_PATTERN.test(text);
+    let sqlIntent = null;
+    if (purgeMatch && !TOPIC_MUTE.test(text)) {
+      const rawKeyword = purgeMatch[1].replace(/\b(?:di\s+sql(?:\s+kamu)?|di\s+database|di\s+db|ya|dong|tolong)\b/gi, "").trim();
+      if (rawKeyword.length >= 2) {
+        sqlIntent = { action: "purge", keyword: rawKeyword };
+      }
+    } else if (sqlInspectMatch) {
+      const selectMatch = text.match(/\b((?:SELECT|WITH)\b[\s\S]+)/i);
+      sqlIntent = { action: "inspect", sqlQuery: selectMatch ? selectMatch[1].trim() : null };
+    }
     return {
       mood, patienceLevel, stance, messageType, isDailyCheckIn, isMemoryCheck, memoryCheckSummary,
-      conversationPhase, communicativeNeed, reactionSignal,
+      conversationPhase, communicativeNeed, reactionSignal, isRepeatedGreeting, greetingStreak, sqlIntent,
       shouldAskFollowUp: (isDailyCheckIn || isBrainstorming || isDirectQuestion) ? false : Boolean(curiosityPrompt), activeGoal, curiosityPrompt, learnedRules, simpleChat,
-      privateGuidance: memoryCheckSummary || brainstormingGuidance || directAnswerGuidance || botSelfGuidance || closedTopicGuidance || dailyCheckInGuidance || (mood === "grumpy" ? "Jawab tenang, tegas, dan seperlunya." : mood === "playful" ? "Jawab hangat dan sedikit jenaka bila cocok." : "Jawab hangat, alami, dan langsung ke inti."),
+      privateGuidance: memoryCheckSummary || brainstormingGuidance || directAnswerGuidance || botSelfGuidance || greetingGuidance || closedTopicGuidance || dailyCheckInGuidance || (mood === "grumpy" ? "Jawab tenang, tegas, dan seperlunya." : mood === "playful" ? "Jawab hangat dan sedikit jenaka bila cocok." : "Jawab hangat, alami, dan langsung ke inti."),
       mutedTopics,
       passiveTopicNote: (!isDailyCheckIn && !isBrainstorming && !isDirectQuestion && curiosityPrompt) ? `Jika relevan dengan topik user saat ini, kamu boleh menyinggung: ${curiosityPrompt}` : null,
       userEmotion: userEmotion.emotion, channel, traceId, historyLength: history.length, decisionId: null,

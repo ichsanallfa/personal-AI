@@ -324,6 +324,52 @@ test("direct questions set needs_direct_answer, suppress follow-up curiosity, an
   database.close();
 });
 
+test("greetings route through dynamic sapaan_ringan and detect repeated_greeting", (t) => {
+  const database = new Database(path.join(tempRoot, "greeting.sqlite"));
+  isolatedDatabase = database;
+  t.after(() => { if (database.open) database.close(); });
+  ensureEvaluationSchema(database);
+  const brain = new BrainOrchestrator({ database, now: () => 700_000 });
+
+  const first = brain.prepareCognitiveTurn({
+    userId: "greet-owner",
+    message: "hi",
+    history: [],
+  });
+  assert.equal(first.conversationPhase, "sapaan_ringan");
+  assert.equal(first.greetingStreak, 1);
+  assert.equal(first.isRepeatedGreeting, false);
+  assert.match(first.privateGuidance, /Sapaan pertama/i);
+
+  const second = brain.prepareCognitiveTurn({
+    userId: "greet-owner",
+    message: "halo",
+    history: [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "Hai, ada apa?" },
+    ],
+  });
+  assert.equal(second.conversationPhase, "sapaan_ringan");
+  assert.equal(second.greetingStreak, 2);
+  assert.equal(second.isRepeatedGreeting, true);
+  assert.equal(second.stance, "repeated_greeting");
+  assert.match(second.privateGuidance, /Sapaan ke-2 berturut-turut/i);
+
+  const third = brain.prepareCognitiveTurn({
+    userId: "greet-owner",
+    message: "halo",
+    history: [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "Hai, ada apa?" },
+      { role: "user", content: "halo" },
+      { role: "assistant", content: "Baru juga nyapa." },
+    ],
+  });
+  assert.equal(third.greetingStreak, 3);
+  assert.match(third.privateGuidance, /deadpan sangat singkat/i);
+  database.close();
+});
+
 test.after(() => {
   if (isolatedDatabase?.open) isolatedDatabase.close();
   closeDatabase();

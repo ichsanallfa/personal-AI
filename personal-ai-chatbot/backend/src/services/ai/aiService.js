@@ -5,7 +5,7 @@ import { logger } from "../../utils/logger.js";
 import { memoryService } from "../memory/memoryService.js";
 import { detectEmotion } from "./emotionDetector.js";
 import { buildFallbackReply } from "./fallbackResponder.js";
-import { extractThoughtAndSanitize } from "./responseText.js";
+import { extractThoughtAndSanitize, removeStageDirections } from "./responseText.js";
 import { OpenRouterProvider } from "./providers/openRouterProvider.js";
 import { GeminiProvider } from "./providers/geminiProvider.js";
 import { OpenAIProvider } from "./providers/openaiProvider.js";
@@ -19,6 +19,7 @@ import { evaluationService } from "../evaluation/evaluationService.js";
 import { vtubeService } from "../vtube/vtubeService.js";
 import { goalManager } from "../cognitive/goalManager.js";
 import { brainOrchestrator } from "../cognitive/brainOrchestrator.js";
+import { purgeKeywordFromDatabase, inspectDatabase } from "../memory/sqlSelfManager.js";
 import { LUCY_PERSONA_SPEC } from "../../config/constants.js";
 
 const TECHNICAL_MESSAGE_PATTERN = /(?:\b(?:code|coding|debug|implement|implementation|explain|analysis|analyze|architecture|programming|javascript|typescript|python|node(?:\.?js)?|api|database|sql|stack|bug|algoritma|teknis|penjelasan mendalam|rancang|arsitektur|implementasikan|analisis|kode)\b|```)/i;
@@ -201,6 +202,7 @@ ${userContext.brainState ? `\n${userContext.brainState.privateGuidance}\nSebelum
   async generateReply({
     userId = "anonymous_user",
     userRole = ROLES.PUBLIC,
+    isOwner = userRole === ROLES.OWNER,
     message,
     chatHistory = [],
     preferredProvider = null,
@@ -228,6 +230,22 @@ ${userContext.brainState ? `\n${userContext.brainState.privateGuidance}\nSebelum
     const brainState = brainOrchestrator.prepareCognitiveTurn({ userId, message, channel: "chat", history: chatHistory,
       memories: userMemory.items, simpleChat });
 
+    let sqlExecutionContext = "";
+    if (brainState.sqlIntent) {
+      if (!isOwner) {
+        sqlExecutionContext = "\n\n[SQL_EXECUTION_RESULT]: Ditolak (hanya Owner/Alfaa yang boleh mengakses atau memodifikasi database SQLite). Tolak permintaan ini dengan santai.";
+      } else {
+        try {
+          const result = brainState.sqlIntent.action === "purge"
+            ? purgeKeywordFromDatabase(brainState.sqlIntent.keyword)
+            : inspectDatabase({ sqlQuery: brainState.sqlIntent.sqlQuery });
+          sqlExecutionContext = `\n\n[SQL_EXECUTION_RESULT]: ${JSON.stringify(result)}\nLaporkan hasil nyata ini secara jujur (jika totalDeleted === 0, katakan datanya memang sudah kosong).`;
+        } catch (err) {
+          sqlExecutionContext = `\n\n[SQL_EXECUTION_RESULT]: Error: ${err.message}`;
+        }
+      }
+    }
+
     // 3. Detect emotion and trigger VTube Studio
     const emotionData = detectEmotion(message);
     try {
@@ -251,7 +269,7 @@ ${userContext.brainState ? `\n${userContext.brainState.privateGuidance}\nSebelum
       : "";
 
     const conversationHistory = this.formatConversationHistory(chatHistory.filter((entry) =>
-      !(entry?.role === "assistant" && /menangkap maksudmu|sedikit lagi|kurang jelas|error communicating/i.test(String(entry.content || "")))
+      !(entry?.role === "assistant" && /menangkap maksudmu|sedikit lagi|kurang jelas|error communicating|sapaan doang nih|lagi sibuk apa/i.test(String(entry.content || "")))
     ));
     const recentContext = this.buildRecentContext(conversationHistory);
     const proactiveSection = proactiveContext?.wasLastProactive && proactiveContext?.text
@@ -347,11 +365,15 @@ ATURAN WAJIB:
           logger.warn(`Local brain decision skipped: ${error.message}`);
         }
       }
+      const isCasualPhase = ["sapaan_ringan", "curhat_santai", "repeated_greeting"].includes(brainState.conversationPhase) || brainState.stance === "repeated_greeting";
+      const turnTemperature = brainState.conversationPhase === "diskusi_teknis" ? 0.50 : isCasualPhase ? 0.82 : LLM_TEMPERATURE;
       const completionOptions = {
-        systemPrompt: boundedPrompt + (assemblerEnabled ? `\n${DIRECT_REPLY_ANCHOR_INSTRUCTION}\n${CHAT_PRIVACY_INSTRUCTION}` : "") + initiativeSection + learnedRulesContext + (brainState.passiveTopicNote ? `\n\n${brainState.passiveTopicNote}` : ""),
+        systemPrompt: boundedPrompt + sqlExecutionContext + (assemblerEnabled ? `\n${DIRECT_REPLY_ANCHOR_INSTRUCTION}\n${CHAT_PRIVACY_INSTRUCTION}` : "") + initiativeSection + learnedRulesContext + (brainState.passiveTopicNote ? `\n\n${brainState.passiveTopicNote}` : ""),
         messages: simpleChat ? [{ role: "user", content: message }] : assemblerEnabled ? [...assembled.history.slice(-8), { role: "user", content: message }] : formattedMessages.slice(-9),
         maxTokens: getConversationTokenLimit(message, brainState),
-        temperature: LLM_TEMPERATURE,
+        temperature: turnTemperature,
+        frequencyPenalty: isCasualPhase ? 0.6 : 0,
+        presencePenalty: isCasualPhase ? 0.4 : 0,
       };
       const generatedReply = await activeProvider.generateCompletion(completionOptions);
       const recentAssistantReplies = conversationHistory.filter((entry) => entry?.role === "assistant").slice(-2).map((entry) => entry.content);

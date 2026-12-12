@@ -12,7 +12,7 @@ export class OpenAIProvider extends BaseAIProvider {
     return Boolean(config.openaiApiKey);
   }
 
-  async generateCompletion({ systemPrompt, messages, model = "gpt-4o-mini", maxTokens = 700, temperature = 0.70 }) {
+  async generateCompletion({ systemPrompt, messages, model = "gpt-4o-mini", maxTokens = 700, temperature = 0.70, frequencyPenalty = 0, presencePenalty = 0 }) {
     if (!this.isAvailable()) {
       throw new Error("OpenAI API key is not configured");
     }
@@ -26,6 +26,8 @@ export class OpenAIProvider extends BaseAIProvider {
         ...messages,
       ],
     };
+    if (frequencyPenalty > 0) payload.frequency_penalty = frequencyPenalty;
+    if (presencePenalty > 0) payload.presence_penalty = presencePenalty;
 
     try {
       const response = await axios.post("https://api.openai.com/v1/chat/completions", payload, {
