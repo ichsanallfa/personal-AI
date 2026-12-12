@@ -4,6 +4,7 @@ import { ValidationError } from "../../utils/appError.js";
 import { ensureCognitiveSchema, stripPrivateCoT } from "./cognitiveSchema.js";
 import { validateOwnedEvidenceIds } from "./goalManager.js";
 import { selfImprovementManager } from "../evaluation/selfImprovementManager.js";
+import { isTopicFuzzyMatch } from "../memory/memoryRepository.js";
 
 export const CURIOSITY_RELEVANCE_THRESHOLD = 0.6;
 export const DEFAULT_CURIOSITY_COOLDOWN_MS = 60_000;
@@ -79,7 +80,10 @@ export class CuriosityEngine {
     ).trim();
 
     const mutedTopics = this.db.prepare("SELECT topic FROM muted_topics WHERE owner_id=?").all(ownerId).map(({ topic }) => topic.toLocaleLowerCase());
-    if (mutedTopics.some((topic) => `${resolvedQuestion} ${resolvedGap} ${contextMemories.map((item) => item.content).join(" ")}`.toLocaleLowerCase().includes(topic))) {
+    const completedGoals = this.db.prepare("SELECT title FROM cognitive_goals WHERE owner_id=? AND status IN ('completed','abandoned','failed')").all(ownerId).map(({ title }) => title);
+    const blockedTopics = [...mutedTopics, ...completedGoals];
+    const candidateText = `${resolvedQuestion} ${resolvedGap} ${contextMemories.map((item) => item.content).join(" ")}`;
+    if (blockedTopics.some((topic) => isTopicFuzzyMatch(candidateText, topic))) {
       return { accepted: false, status: "suppressed", reason: "muted_topic", proposal: null };
     }
 

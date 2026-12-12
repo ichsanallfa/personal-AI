@@ -9,14 +9,19 @@ import { OutcomeEvaluator } from "./outcomeEvaluator.js";
 import { ReflectionManager } from "../evaluation/reflectionManager.js";
 import { ensureCognitiveSchema } from "./cognitiveSchema.js";
 import { EvaluationService } from "../evaluation/evaluationService.js";
-import { MemoryRepository } from "../memory/memoryRepository.js";
+import { MemoryRepository, isTopicFuzzyMatch } from "../memory/memoryRepository.js";
 
 const PING = /^(?:p+|oi+|woi+)[.!?]*$/i;
 const NO_TOPIC = /^(?:yo|p+|oi+|woi+|hai|halo|hey|hi|jawab saja sesukamu|terserah|tidak menanyakan|tidak ada|bukan itu)[.!?\s]*$/i;
 const TOPIC_MUTE = /(?:cukup\s+(?:bahas|dengan)|jangan\s+bahas|stop\s+(?:bahas|talk(?:ing)?\s+about)|done\s+(?:with|discussing)|finished\s+(?:with|discussing)|sudah\s+selesai|udah\s+(?:kelar|selesai)|sudah\s+bosan|udah\s+bosan|(?:i(?:'m| am)\s+)?bored\s+(?:of|with)|pun\s+cukup\s+bahas)/i;
 const COMPLETION = /(?:sudah\s+selesai|udah\s+(?:kelar|selesai)|sudah\s+bosan|udah\s+bosan|done|finished)/i;
-const BOT_SELF_QUERY = /(?:\bkamu\b.*\b(?:penasaran|lagi|menurutmu|kenapa)\b|\b(?:kalau|menurut)\s+kamu\b|\baku bertanya ke kamu\b)/i;
+const BOT_SELF_QUERY = /(?:\bkamu\b.*\b(?:penasaran|lagi|menurutmu|kenapa)\b|\b(?:kalau|menurut)\s+kamu\b|\bmenurutmu\b|\baku bertanya ke kamu\b)/i;
 const USER_HAS_NO_CURIOSITY = /(?:tidak|nggak|enggak|gak)\s+(?:punya|ada|lagi)?\s*penasaran|tidak penasaran tentang apapun|nggak penasaran tentang apa(?:pun)?|gak penasaran tentang apa(?:pun)?/i;
+const MEMORY_CHECK_INTENT = /(?:coba\s+(?:kamu\s+)?cek|cek\s+memori|cek\s+catatan|ingat\s+lagi)/i;
+const BRAINSTORMING_INTENT = /(?:ada\s+ide|ide\s+project|ide\s+proyek|enaknya\s+bikin\s+apa|portofolio|portfolio|rekomendasi\s+proyek|saran\s+proyek|kasih\s+ide)/i;
+const TECHNICAL_INTENT = /(?:\b(?:code|coding|debug|implement|architecture|javascript|typescript|python|node(?:\.?js)?|api|database|sql|bug|algoritma|teknis|kode|error)\b|```)/i;
+const FRICTION_SIGNAL = /(?:bukan\s+itu|sudah\s+selesai|udah\s+selesai|tidak\s+sesuai|nggak\s+sesuai|kenapa\s+bahas\s+itu\s+lagi|salah\s+paham)/i;
+const DIRECT_QUESTION_PATTERN = /(?:\?|\b(?:dimana|dmn|di\s*mana|gimana|bagaimana|apa|kenapa|maksudnya|maksud\s+ku|maksudku|berarti|jadi)\b)/i;
 const normalizeTopic = (value) => String(value || "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 export class BrainOrchestrator {
@@ -27,8 +32,12 @@ export class BrainOrchestrator {
     ensureCognitiveSchema(database);
     database.exec(`CREATE TABLE IF NOT EXISTS cognitive_brain_state (
       owner_id TEXT PRIMARY KEY, mood TEXT NOT NULL DEFAULT 'neutral', patience_level INTEGER NOT NULL DEFAULT 100,
-      recent_pings_json TEXT NOT NULL DEFAULT '[]', updated_at INTEGER NOT NULL
+      recent_pings_json TEXT NOT NULL DEFAULT '[]', conversation_phase TEXT NOT NULL DEFAULT 'sapaan_ringan',
+      communicative_need TEXT NOT NULL DEFAULT 'needs_banter', updated_at INTEGER NOT NULL
     )`);
+    const cols = new Set(database.prepare("PRAGMA table_info(cognitive_brain_state)").all().map((c) => c.name));
+    if (!cols.has("conversation_phase")) database.exec("ALTER TABLE cognitive_brain_state ADD COLUMN conversation_phase TEXT NOT NULL DEFAULT 'sapaan_ringan'");
+    if (!cols.has("communicative_need")) database.exec("ALTER TABLE cognitive_brain_state ADD COLUMN communicative_need TEXT NOT NULL DEFAULT 'needs_banter'");
     this.goals = new GoalManager({ database });
     this.curiosity = new CuriosityEngine({ database });
     this.decisions = new DecisionEngine({ database });
@@ -81,10 +90,27 @@ export class BrainOrchestrator {
       : userEmotion.emotion === "senang" || userEmotion.emotion === "lucu" ? "playful"
         : userEmotion.emotion === "kesal" ? "calm_supportive" : "neutral";
     const patienceLevel = Math.max(10, 100 - Math.max(0, recentPings.length - 1) * 15);
-    if (!simpleChat) this.db.prepare(`INSERT INTO cognitive_brain_state(owner_id,mood,patience_level,recent_pings_json,updated_at)
-      VALUES(?,?,?,?,?) ON CONFLICT(owner_id) DO UPDATE SET mood=excluded.mood, patience_level=excluded.patience_level,
-      recent_pings_json=excluded.recent_pings_json, updated_at=excluded.updated_at`)
-      .run(userId, mood, patienceLevel, JSON.stringify(recentPings), now);
+    const isBrainstorming = BRAINSTORMING_INTENT.test(text);
+    const isTechnical = TECHNICAL_INTENT.test(text);
+    const isTopicClosure = muted.length > 0 || TOPIC_MUTE.test(text) || COMPLETION.test(text);
+    const isDirectQuestion = !botSelfQuery && !isBrainstorming && !isTopicClosure && DIRECT_QUESTION_PATTERN.test(text);
+    const conversationPhase = isTopicClosure ? "penutupan_topik"
+      : isBrainstorming ? "brainstorming_ide"
+        : isTechnical ? "diskusi_teknis"
+          : (isPing || NO_TOPIC.test(text)) ? "sapaan_ringan"
+            : "curhat_santai";
+    const communicativeNeed = conversationPhase === "brainstorming_ide" ? "needs_concrete_ideas"
+      : (conversationPhase === "penutupan_topik" || userHasNoCuriosity) ? "needs_space"
+        : isDirectQuestion ? "needs_direct_answer"
+          : conversationPhase === "curhat_santai" ? "needs_listening"
+            : "needs_banter";
+    const reactionSignal = FRICTION_SIGNAL.test(text) ? "friction"
+      : (history.length > 0 && !isPing && text.length > 15) ? "positive" : "neutral";
+    if (!simpleChat) this.db.prepare(`INSERT INTO cognitive_brain_state(owner_id,mood,patience_level,recent_pings_json,conversation_phase,communicative_need,updated_at)
+      VALUES(?,?,?,?,?,?,?) ON CONFLICT(owner_id) DO UPDATE SET mood=excluded.mood, patience_level=excluded.patience_level,
+      recent_pings_json=excluded.recent_pings_json, conversation_phase=excluded.conversation_phase,
+      communicative_need=excluded.communicative_need, updated_at=excluded.updated_at`)
+      .run(userId, mood, patienceLevel, JSON.stringify(recentPings), conversationPhase, communicativeNeed, now);
 
     const recentTopic = history.slice(-6).some((entry) => entry?.role === "user" && typeof entry.content === "string"
       && entry.content.trim().length > 12 && !NO_TOPIC.test(entry.content.trim()));
@@ -98,7 +124,7 @@ export class BrainOrchestrator {
     const hasInformationGap = !simplePing && /\b(lebih suka|preferensi|biasanya|rencana|pilih)\b/i.test(String(message))
       && memories.length > 0;
     let curiosityPrompt = null;
-    if (!botSelfQuery && !userHasNoCuriosity && !simpleChat && !noTopic && !isDailyCheckIn && hasInformationGap && !["annoyed", "grumpy"].includes(mood)) {
+    if (!isDirectQuestion && !isBrainstorming && !botSelfQuery && !userHasNoCuriosity && !simpleChat && !noTopic && !isDailyCheckIn && hasInformationGap && !["annoyed", "grumpy"].includes(mood)) {
       const assembledContext = {
         memories: memories.filter((item) => item.ownerId === undefined || item.ownerId === userId),
         metadata: { ownerId: userId, traceId, isSimpleChat: false, availableEvidenceIds: memories.flatMap((item) => item.id ? [item.id] : []) },
@@ -107,42 +133,63 @@ export class BrainOrchestrator {
       if (curiosity.accepted) curiosityPrompt = curiosity.proposal.question;
     }
     const mutedTopics = this.memoryRepository.listMutedTopics(userId);
+    const activeMemories = memories.filter((item) => !mutedTopics.some((t) => isTopicFuzzyMatch(item?.content, t)));
+    const isMemoryCheck = MEMORY_CHECK_INTENT.test(text);
+    let memoryCheckSummary = null;
+    if (isMemoryCheck) {
+      const dbActiveMemories = this.memoryRepository.list(userId).slice(0, 5).map((m) => m.content);
+      const completedGoals = this.goals.listGoals(userId, { status: "completed" }).slice(0, 5).map((g) => g.title);
+      const activeGoals = this.goals.listGoals(userId, { status: "active" }).slice(0, 5).map((g) => g.title);
+      const recentUserNotes = history.filter((e) => e?.role === "user" && typeof e.content === "string").slice(-4).map((e) => e.content.trim());
+      const closedList = [...new Set([...mutedTopics, ...completedGoals])];
+      const activeList = [...new Set([...dbActiveMemories, ...activeGoals])];
+      memoryCheckSummary = `[FAKTA MEMORI TERVERIFIKASI]: Topik aktif: ${activeList.length ? activeList.join("; ") : "tidak ada"}. Topik selesai/dibisukan: ${closedList.length ? closedList.join("; ") : "tidak ada"}.${recentUserNotes.length ? ` Konteks pesan user terakhir: ${recentUserNotes.join(" | ")}.` : ""} Jawab jujur sesuai data ini. Jika topik sudah selesai/dibisukan, akui singkat dan tutup topik tanpa meminta detail ulang.`;
+    }
     const closedTopicGuidance = muted.length ? `User baru menutup topik ${muted.join(", ")}. Iyakan santai tanpa mengulang topik. Jangan meminta penjelasan.` : null;
     const dailyCheckInGuidance = isDailyCheckIn
       ? "Tanggapi kabar atau aktivitas user sekarang secara langsung (misalnya baru sampai rumah, baru pulang, telat balas, atau sedang capek) dengan santai dan sesuai karakter Lucy. Jangan melompat ke topik proyek, risiko, atau pertanyaan acak."
       : null;
-    const stance = botSelfQuery ? "bot_self_query" : selectSafeStance({ message: text, mood, isDailyCheckIn });
+    const brainstormingGuidance = isBrainstorming
+      ? "User meminta ide proyek. Langsung berikan 1–2 ide proyek konkret yang relevan dengan keahlian full-stack JavaScript/Node.js, otomasi/agen AI, atau aplikasi mobile secara ringkas. DILARANG membalikkan pertanyaan ke user."
+      : null;
+    const directAnswerGuidance = isDirectQuestion
+      ? "User sedang bertanya dan menunggu jawaban langsung, BUKAN meminta ditanya balik. Kalimat pertama wajib langsung menjawab atau mengonfirmasi dengan tegas beserta penjelasan intinya. DILARANG mengulang pertanyaan user sebagai '...kan?', DILARANG menawarkan menu pilihan A/B, dan jangan membalik kepemilikan proyek."
+      : null;
+    const stance = isMemoryCheck ? "memory_check" : isBrainstorming ? "brainstorming_ide" : botSelfQuery ? "bot_self_query" : selectSafeStance({ message: text, mood, isDailyCheckIn });
     const botSelfGuidance = botSelfQuery
       ? "Pertanyaan ini ditujukan kepada Lucy. Jawab tentang pikiran atau pendapat Lucy secara langsung dari sudut pandang diri Lucy, bukan mewawancarai balik user dan bukan mengulang pertanyaan yang sama. " +
-        (userHasNoCuriosity ? "User sudah menyatakan tidak punya rasa penasaran atau topik. Hormati itu dan jangan menanyakan rasa penasaran itu lagi." : "Berikan jawaban singkat yang tulus dan natural.")
+        (userHasNoCuriosity ? "User sudah menyatakan tidak punya rasa penasaran atau topik. Hormati itu dan jangan menanyakan rasa penasaran itu lagi. " : "Berikan jawaban singkat yang tulus dan natural. ") +
+        (/penasaran/i.test(text) && activeMemories.length === 0 ? "Tidak ada topik aktif baru di memori. DILARANG mengungkit topik atau proyek yang sudah selesai/dibisukan. Tanyakan hal ringan yang benar-benar baru (misalnya aktivitas santai, musik/game, atau ide segar yang belum pernah dibahas)." : "")
       : null;
     return {
-      mood, patienceLevel, stance, messageType, isDailyCheckIn,
-      shouldAskFollowUp: isDailyCheckIn ? false : Boolean(curiosityPrompt), activeGoal, curiosityPrompt, learnedRules, simpleChat,
-      privateGuidance: botSelfGuidance || closedTopicGuidance || dailyCheckInGuidance || (mood === "grumpy" ? "Jawab tenang, tegas, dan seperlunya." : mood === "playful" ? "Jawab hangat dan sedikit jenaka bila cocok." : "Jawab hangat, alami, dan langsung ke inti."),
+      mood, patienceLevel, stance, messageType, isDailyCheckIn, isMemoryCheck, memoryCheckSummary,
+      conversationPhase, communicativeNeed, reactionSignal,
+      shouldAskFollowUp: (isDailyCheckIn || isBrainstorming || isDirectQuestion) ? false : Boolean(curiosityPrompt), activeGoal, curiosityPrompt, learnedRules, simpleChat,
+      privateGuidance: memoryCheckSummary || brainstormingGuidance || directAnswerGuidance || botSelfGuidance || closedTopicGuidance || dailyCheckInGuidance || (mood === "grumpy" ? "Jawab tenang, tegas, dan seperlunya." : mood === "playful" ? "Jawab hangat dan sedikit jenaka bila cocok." : "Jawab hangat, alami, dan langsung ke inti."),
       mutedTopics,
-      passiveTopicNote: !isDailyCheckIn && curiosityPrompt ? `Jika relevan dengan topik user saat ini, kamu boleh menyinggung: ${curiosityPrompt}` : null,
+      passiveTopicNote: (!isDailyCheckIn && !isBrainstorming && !isDirectQuestion && curiosityPrompt) ? `Jika relevan dengan topik user saat ini, kamu boleh menyinggung: ${curiosityPrompt}` : null,
       userEmotion: userEmotion.emotion, channel, traceId, historyLength: history.length, decisionId: null,
     };
   }
 
 
-  recordTurnOutcome({ userId, userMessage, assistantReply, brainState, assembledContext = null, decision = null, now = this.now() }) {
+  recordTurnOutcome({ userId, userMessage, assistantReply, brainState, assembledContext = null, decision = null, thought = null, now = this.now() }) {
     if (brainState?.simpleChat) return null;
     try {
       const traceId = brainState?.traceId || randomUUID();
       const recordedDecision = decision || this.decisions.createDecision({ ownerId: userId, traceId, selectedOption: brainState?.stance || "respond_naturally",
         alternatives: ["respond_naturally", "ask_clarification"], expectedOutcome: { responseGenerated: true },
         messageType: brainState?.messageType || (isDailyCheckInMessage(userMessage) ? "daily_checkin" : "conversation") });
+      const reactionSignal = brainState?.reactionSignal || "neutral";
       const outcome = this.outcomes.evaluateOutcome({ ownerId: userId, decisionId: recordedDecision.decision_id,
-        observedOutcome: { responseGenerated: typeof assistantReply === "string" && assistantReply.length > 0 }, now });
+        observedOutcome: { responseGenerated: typeof assistantReply === "string" && assistantReply.length > 0, reactionSignal }, now });
       const trace = this.evaluation.recordTrace({ ownerId: userId, operationType: "cognitive_chat", assembledContext,
-        decision: recordedDecision, outcome, responseText: assistantReply, tracePayload: { contextTraceId: traceId }, now });
+        decision: recordedDecision, outcome, responseText: assistantReply, tracePayload: { contextTraceId: traceId, thought: thought || null, conversationPhase: brainState?.conversationPhase || null }, now });
       const reflection = this.reflections.createReflection({ ownerId: userId, traceId: trace.trace_id,
-        decisionId: recordedDecision.decision_id, outcomeId: outcome.outcome_id, findingSummary: `Turn evaluated as ${outcome.evaluation_status}.`,
+        decisionId: recordedDecision.decision_id, outcomeId: outcome.outcome_id, findingSummary: `Turn evaluated as ${outcome.evaluation_status} (reaction: ${reactionSignal}).`,
         evidenceIds: [], now });
       const learningCandidate = this.learning.createCandidate({ ownerId: userId, outcomeId: outcome.outcome_id,
-        proposedUpdate: { interactionOutcome: outcome.evaluation_status, stance: brainState?.stance || "respond_naturally" }, now });
+        proposedUpdate: { interactionOutcome: outcome.evaluation_status, stance: brainState?.stance || "respond_naturally", reactionSignal, approachScoreDelta: reactionSignal === "friction" ? -1 : reactionSignal === "positive" ? 1 : 0 }, now });
       return { decision: recordedDecision, outcome, trace, reflection, learningCandidate };
     } catch {
       return null;

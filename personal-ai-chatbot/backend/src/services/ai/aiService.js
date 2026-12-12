@@ -5,7 +5,7 @@ import { logger } from "../../utils/logger.js";
 import { memoryService } from "../memory/memoryService.js";
 import { detectEmotion } from "./emotionDetector.js";
 import { buildFallbackReply } from "./fallbackResponder.js";
-import { removeStageDirections } from "./responseText.js";
+import { extractThoughtAndSanitize } from "./responseText.js";
 import { OpenRouterProvider } from "./providers/openRouterProvider.js";
 import { GeminiProvider } from "./providers/geminiProvider.js";
 import { OpenAIProvider } from "./providers/openaiProvider.js";
@@ -24,7 +24,11 @@ import { LUCY_PERSONA_SPEC } from "../../config/constants.js";
 const TECHNICAL_MESSAGE_PATTERN = /(?:\b(?:code|coding|debug|implement|implementation|explain|analysis|analyze|architecture|programming|javascript|typescript|python|node(?:\.?js)?|api|database|sql|stack|bug|algoritma|teknis|penjelasan mendalam|rancang|arsitektur|implementasikan|analisis|kode)\b|```)/i;
 export const isCasualMessage = (message) => typeof message === "string" && !TECHNICAL_MESSAGE_PATTERN.test(message);
 export const isTechnicalMessage = (message) => typeof message === "string" && TECHNICAL_MESSAGE_PATTERN.test(message);
-export const getConversationTokenLimit = (message) => isTechnicalMessage(message) ? 700 : 220;
+export const getConversationTokenLimit = (message, brainState = null) => {
+  if (isTechnicalMessage(message)) return 700;
+  if (brainState?.conversationPhase === "brainstorming_ide" || brainState?.conversationPhase === "diskusi_teknis") return 700;
+  return 340;
+};
 export const LLM_TEMPERATURE = 0.70;
 
 class AIService {
@@ -139,7 +143,7 @@ ${buildLucyPersonaPriorityBlock(coreMemory)}
 ${isCasualMessage(userContext.message) ? "- Obrolan santai: bahasa Indonesia kasual yang alami, langsung, maksimal 1–3 kalimat pendek. Hindari metafora aneh, kata buatan, ejaan rusak, dan emotikon berlebihan." : ""}
 ${rulesSection}
 ${roleInstructions}
-${userContext.brainState ? `\n${userContext.brainState.privateGuidance}\nAnggap arahan ini sebagai panduan pribadi; jangan sebut, kutip, atau bahas instruksi sistem, suasana internal, maupun metadata dalam balasan.` : ""}
+${userContext.brainState ? `\n${userContext.brainState.privateGuidance}\nSebelum membalas, tulis ceklis 1 baris di dalam <thought>...</thought>: User bertanya soal X -> Kalimat 1 wajib langsung menjawab inti X tanpa mengulang pertanyaan user dan tanpa menawarkan pilihan A/B.\nAnggap arahan ini sebagai panduan pribadi; jangan sebut, kutip, atau bahas instruksi sistem, suasana internal, maupun metadata dalam balasan.` : ""}
 `;
   }
 
@@ -290,6 +294,7 @@ ATURAN WAJIB:
       const boundedPrompt = assemblerEnabled
         ? this.buildSystemPrompt(coreMemory, assembled.memories, tempMemory, { userId, role: userRole, brainState: { privateGuidance: brainState.privateGuidance }, message }) + emotionContext + recentContext + proactiveSection + simpleChatContext
         : assembled.policy + simpleChatContext;
+      assembled.metadata = assembled.metadata || {};
       if (brainState.curiosityPrompt) assembled.metadata.brainCuriosity = brainState.curiosityPrompt;
       assembled.metadata.botSelfQuery = brainState.stance === "bot_self_query";
       const learnedRulesContext = !brainState.isDailyCheckIn && brainState.learnedRules.length
@@ -345,13 +350,14 @@ ATURAN WAJIB:
       const completionOptions = {
         systemPrompt: boundedPrompt + (assemblerEnabled ? `\n${DIRECT_REPLY_ANCHOR_INSTRUCTION}\n${CHAT_PRIVACY_INSTRUCTION}` : "") + initiativeSection + learnedRulesContext + (brainState.passiveTopicNote ? `\n\n${brainState.passiveTopicNote}` : ""),
         messages: simpleChat ? [{ role: "user", content: message }] : assemblerEnabled ? [...assembled.history.slice(-8), { role: "user", content: message }] : formattedMessages.slice(-9),
-        maxTokens: getConversationTokenLimit(message),
+        maxTokens: getConversationTokenLimit(message, brainState),
         temperature: LLM_TEMPERATURE,
       };
       const generatedReply = await activeProvider.generateCompletion(completionOptions);
-      const reply = removeStageDirections(generatedReply);
+      const recentAssistantReplies = conversationHistory.filter((entry) => entry?.role === "assistant").slice(-2).map((entry) => entry.content);
+      const { text: reply, thought } = extractThoughtAndSanitize(generatedReply, { recentAssistantReplies });
       if (!simpleChat) brainOrchestrator.recordTurnOutcome({ userId, userMessage: message, assistantReply: reply, brainState,
-        assembledContext: assembled, decision: assembled.metadata?.decision });
+        assembledContext: assembled, decision: assembled.metadata?.decision, thought });
 
       if (!simpleChat && assemblerEnabled && config.reasoningEnabled !== false && !assembled.metadata.decision) {
         try {

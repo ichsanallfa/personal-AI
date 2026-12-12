@@ -18,7 +18,7 @@ import {
 import { config } from "../../config/env.js";
 import { loadJsonFile, saveJsonFile, saveJsonFileIfAbsent } from "../../storage/jsonStorage.js";
 import { db, hasDocument } from "../../storage/sqliteStorage.js";
-import { MemoryRepository } from "./memoryRepository.js";
+import { MemoryRepository, isTopicFuzzyMatch } from "./memoryRepository.js";
 import { classifyMemoryCandidate, normalizeForCompare } from "./memoryClassifier.js";
 import { logger } from "../../utils/logger.js";
 
@@ -178,6 +178,7 @@ export class MemoryService {
     const legacyItems = user.items || user.facts || [];
     this.repository.syncLegacyUser(userId, legacyItems);
     const normalized = this.repository.list(userId);
+    const muted = this.repository.listMutedTopics(userId);
     const items = (normalized.length || this.repository.hasOwner(userId) ? normalized : legacyItems).map((item, idx) => {
       if (typeof item === "string") {
         return {
@@ -190,7 +191,7 @@ export class MemoryService {
         };
       }
       return item;
-    });
+    }).filter((item) => !muted.some((topic) => isTopicFuzzyMatch(item.content, topic)));
 
     return { items };
   }

@@ -9,12 +9,14 @@ const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "lucy-brain-test-"));
 let isolatedDatabase;
 process.env.SQLITE_DB_PATH = path.join(tempRoot, "runtime.sqlite");
 process.env.RUNTIME_DIR = path.join(tempRoot, "runtime");
-const [{ BrainOrchestrator }, { ContextAssembler }, { ensureEvaluationSchema }, { buildLucyPersonaPriorityBlock }, { buildFallbackReply }, { closeDatabase }] = await Promise.all([
+const [{ BrainOrchestrator }, { ContextAssembler }, { ensureEvaluationSchema }, { buildLucyPersonaPriorityBlock }, { buildFallbackReply }, { removeStageDirections, extractThoughtAndSanitize }, { aiService }, { closeDatabase }] = await Promise.all([
   import("../src/services/cognitive/brainOrchestrator.js"),
   import("../src/services/ai/contextAssembler.js"),
   import("../src/services/evaluation/evaluationSchema.js"),
   import("../src/config/constants.js"),
   import("../src/services/ai/fallbackResponder.js"),
+  import("../src/services/ai/responseText.js"),
+  import("../src/services/ai/aiService.js"),
   import("../src/storage/sqliteStorage.js"),
 ]);
 
@@ -166,6 +168,159 @@ test("daily check-in disables challenge/risk injection and enforces direct reply
   const personaBlock = buildLucyPersonaPriorityBlock();
   assert.doesNotMatch(personaBlock, /pede amat|risiko yang belum kamu hitung/i);
   assert.doesNotMatch(buildFallbackReply("ya maaf baru balas saya baru sampai rmh"), /pede amat|risiko yang belum kamu hitung/i);
+  database.close();
+});
+
+test("fuzzy muted filter blocks Crevia when crivea is muted, memory-check injects SQLite facts, and responseText suppresses repeated emotes", (t) => {
+  const database = new Database(path.join(tempRoot, "fuzzy-memcheck.sqlite"));
+  isolatedDatabase = database;
+  t.after(() => { if (database.open) database.close(); });
+  ensureEvaluationSchema(database);
+  const brain = new BrainOrchestrator({ database, now: () => 400_000 });
+  brain.memoryRepository.save("fuzzy-owner", {
+    id: "mem-crevia",
+    content: "Proyek Crevia sedang dikerjakan",
+    category: "work",
+    importance: 4,
+    createdAt: 1,
+  });
+  brain.memoryRepository.muteTopic("fuzzy-owner", "crivea", 400_000);
+
+  // 1. Fuzzy match blocks "Crevia" in active memory and curiosityEngine
+  assert.equal(brain.memoryRepository.list("fuzzy-owner").some((item) => /crevia/i.test(item.content)), false);
+  const curiosity = brain.curiosity.proposeQuestion({
+    assembledContext: {
+      memories: [{ id: "mem-crevia", ownerId: "fuzzy-owner", content: "Proyek Crevia" }],
+      metadata: { ownerId: "fuzzy-owner", traceId: "trace-fuzzy-1", isSimpleChat: false, availableEvidenceIds: ["mem-crevia"] },
+    },
+    question: "Bagaimana kelanjutan Crevia?",
+    knowledgeGap: "Status Crevia",
+    relevanceScore: 0.9,
+    now: 400_000,
+  });
+  assert.equal(curiosity.accepted, false);
+  assert.equal(curiosity.reason, "muted_topic");
+
+  // 2. "coba kamu cek" injects verified SQLite memory status without extra LLM call
+  const checkState = brain.prepareCognitiveTurn({
+    userId: "fuzzy-owner",
+    message: "coba kamu cek",
+    history: [{ role: "user", content: "kalau crevia bukannya kemarin sudah selesai?" }],
+  });
+  assert.equal(checkState.stance, "memory_check");
+  assert.equal(checkState.isMemoryCheck, true);
+  assert.match(checkState.memoryCheckSummary, /\[FAKTA MEMORI TERVERIFIKASI\]/);
+  assert.match(checkState.memoryCheckSummary, /crivea/i);
+
+  // 3. responseText suppresses repeated trailing emotes across consecutive assistant turns
+  const cleaned = removeStageDirections("Sudah beres kok! ^_^", {
+    recentAssistantReplies: ["Oke, aku cek dulu ya ^_^"],
+  });
+  assert.equal(cleaned, "Sudah beres kok!");
+  database.close();
+});
+
+test("3-layer cognitive architecture: brainstorming_ide, hidden thought sanitization, and reaction learning with 1x LLM call", async (t) => {
+  const database = new Database(path.join(tempRoot, "three-layer.sqlite"));
+  isolatedDatabase = database;
+  t.after(() => { if (database.open) database.close(); });
+  ensureEvaluationSchema(database);
+  const brain = new BrainOrchestrator({ database, now: () => 500_000 });
+  brain.memoryRepository.save("layer-owner", {
+    id: "mem-crevia-2",
+    content: "Proyek Crevia sedang dikerjakan",
+    category: "work",
+    importance: 4,
+    createdAt: 1,
+  });
+  brain.memoryRepository.muteTopic("layer-owner", "Crevia", 500_000);
+
+  // 1. brainstorming_ide + needs_concrete_ideas, suppress curiosity, hide muted Crevia
+  const ideaState = brain.prepareCognitiveTurn({
+    userId: "layer-owner",
+    message: "mungkin sekarang mau fokus ke beberapa proyek untuk memperbagus portofolio kamu ad ide project bagus?",
+    history: [],
+    memories: brain.memoryRepository.list("layer-owner"),
+  });
+  assert.equal(ideaState.conversationPhase, "brainstorming_ide");
+  assert.equal(ideaState.communicativeNeed, "needs_concrete_ideas");
+  assert.equal(ideaState.shouldAskFollowUp, false);
+  assert.equal(ideaState.curiosityPrompt, null);
+  assert.doesNotMatch(ideaState.privateGuidance, /crevia/i);
+  assert.match(ideaState.privateGuidance, /1–2 ide proyek konkret/i);
+
+  // 2. Hidden <thought> sanitization (closed, unclosed, and normal text)
+  const closed = extractThoughtAndSanitize("<thought>User minta ide proyek.\nHindari Crevia.</thought>Bikin aja dashboard monitoring API pakai Node.js.");
+  assert.equal(closed.text, "Bikin aja dashboard monitoring API pakai Node.js.");
+  assert.match(closed.thought, /Hindari Crevia/);
+
+  const unclosed = extractThoughtAndSanitize("Coba bikin CLI tool.<thought>Ini kepotong di tengah");
+  assert.equal(unclosed.text, "Coba bikin CLI tool.");
+  assert.doesNotMatch(unclosed.text, /<thought>/i);
+
+  const normal = removeStageDirections("Pesan normal tanpa tag thought.");
+  assert.equal(normal, "Pesan normal tanpa tag thought.");
+
+  // 3. Cross-turn friction reaction recorded in outcomeEvaluator & learningManager with 1x LLM call
+  const frictionState = brain.prepareCognitiveTurn({
+    userId: "layer-owner",
+    message: "bukan itu, sudah selesai dari kemarin",
+    history: [{ role: "assistant", content: "Gimana kabar Crevia?" }],
+  });
+  assert.equal(frictionState.reactionSignal, "friction");
+  const recorded = brain.recordTurnOutcome({
+    userId: "layer-owner",
+    userMessage: "bukan itu, sudah selesai dari kemarin",
+    assistantReply: "Iya, udah selesai. Nggak usah dibahas lagi.",
+    brainState: frictionState,
+    thought: "User koreksi, tutup topik.",
+  });
+  assert.equal(recorded.outcome.observedOutcome.reactionSignal, "friction");
+  assert.equal(recorded.learningCandidate.proposedUpdate.approachScoreDelta, -1);
+
+  let llmCalls = 0;
+  const origGetProvider = aiService.getProvider.bind(aiService);
+  aiService.getProvider = () => ({
+    isAvailable: () => true,
+    generateCompletion: async () => {
+      llmCalls += 1;
+      return "<thought>Jawab singkat.</thought>Bikin aja agen otomasi tugas harian pakai Node.js.";
+    },
+  });
+  t.after(() => { aiService.getProvider = origGetProvider; });
+  const res = await aiService.generateReply({
+    userId: "layer-owner",
+    message: "ada ide project bagus?",
+    chatHistory: [],
+  });
+  assert.equal(llmCalls, 1);
+  assert.equal(res.reply, "Bikin aja agen otomasi tugas harian pakai Node.js.");
+  database.close();
+});
+
+test("direct questions set needs_direct_answer, suppress follow-up curiosity, and enforce answer-first anti-menu guidance", (t) => {
+  const database = new Database(path.join(tempRoot, "direct-answer.sqlite"));
+  isolatedDatabase = database;
+  t.after(() => { if (database.open) database.close(); });
+  ensureEvaluationSchema(database);
+  const brain = new BrainOrchestrator({ database, now: () => 600_000 });
+
+  for (const message of [
+    "maksud saya grid dan layout nya implementasinya dmn?",
+    "maksud ku ke web?",
+  ]) {
+    const state = brain.prepareCognitiveTurn({
+      userId: "direct-owner",
+      message,
+      history: [{ role: "user", content: "lagi bikin tampilan web" }],
+      memories: [{ id: "m1", ownerId: "direct-owner", content: "Suka preferensi layout CSS", status: "active" }],
+    });
+    assert.equal(state.communicativeNeed, "needs_direct_answer");
+    assert.equal(state.shouldAskFollowUp, false);
+    assert.equal(state.curiosityPrompt, null);
+    assert.match(state.privateGuidance, /BUKAN meminta ditanya balik/i);
+    assert.match(state.privateGuidance, /menu pilihan A\/B/i);
+  }
   database.close();
 });
 

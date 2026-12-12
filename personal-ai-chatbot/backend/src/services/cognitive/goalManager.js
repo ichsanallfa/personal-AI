@@ -2,6 +2,7 @@ import { randomUUID } from "crypto";
 import { db } from "../../storage/sqliteStorage.js";
 import { ForbiddenError, NotFoundError, ValidationError } from "../../utils/appError.js";
 import { ensureCognitiveSchema } from "./cognitiveSchema.js";
+import { isTopicFuzzyMatch } from "../memory/memoryRepository.js";
 
 export const VALID_GOAL_TRANSITIONS = Object.freeze({
   active: new Set(["paused", "completed", "abandoned", "failed"]),
@@ -104,7 +105,7 @@ export class GoalManager {
     const rows = status
       ? this.db.prepare("SELECT * FROM cognitive_goals WHERE owner_id=? AND status=? ORDER BY created_at DESC").all(ownerId, status)
       : this.db.prepare("SELECT * FROM cognitive_goals WHERE owner_id=? ORDER BY created_at DESC").all(ownerId);
-    return rows.filter((row) => !muted.some((topic) => `${row.title} ${row.description}`.toLocaleLowerCase().includes(topic))).map((row) => this.formatGoal(row));
+    return rows.filter((row) => !muted.some((topic) => isTopicFuzzyMatch(`${row.title} ${row.description}`, topic))).map((row) => this.formatGoal(row));
   }
 
   createGoal({ ownerId, title, description = "", evidenceIds = [], progress = 0, allowedFallbackIds = null, now = Date.now() }) {

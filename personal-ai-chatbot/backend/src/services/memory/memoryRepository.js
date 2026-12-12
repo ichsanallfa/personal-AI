@@ -1,5 +1,39 @@
 import { randomUUID } from "crypto";
 
+const levenshtein = (a, b) => {
+  if (a === b) return 0;
+  if (!a.length) return b.length;
+  if (!b.length) return a.length;
+  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let curr = [i];
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      curr.push(Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost));
+    }
+    prev.splice(0, prev.length, ...curr);
+  }
+  return prev[b.length];
+};
+
+const sortChars = (word) => word.split("").sort().join("");
+
+export const isTopicFuzzyMatch = (text, topic) => {
+  const normText = String(text || "").toLocaleLowerCase().trim();
+  const normTopic = String(topic || "").toLocaleLowerCase().trim();
+  if (!normText || !normTopic) return false;
+  if (normText.includes(normTopic)) return true;
+  const textWords = normText.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 5);
+  const topicWords = normTopic.split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 5);
+  for (const tw of topicWords) {
+    for (const w of textWords) {
+      if (levenshtein(w, tw) <= 1) return true;
+      if (w.length === tw.length && levenshtein(w, tw) <= 2 && sortChars(w) === sortChars(tw)) return true;
+    }
+  }
+  return false;
+};
+
 export class MemoryRepository {
   constructor(database) {
     this.database = database;
@@ -131,7 +165,10 @@ export class MemoryRepository {
   }
 
   list(owner) {
-    return this.database.prepare(`SELECT v.memory_id AS id,v.content,v.category,v.importance,v.created_at AS createdAt,v.updated_at AS updatedAt,r.status,r.deletion_requested_at AS deletionRequestedAt,r.deleted_at AS deletedAt,r.retention_expires_at AS retentionExpiresAt FROM memory_records r JOIN memory_versions v ON v.owner_id=r.owner_id AND v.memory_id=r.memory_id AND v.version_id=r.current_version_id WHERE r.owner_id=? AND r.status='active' AND NOT EXISTS (SELECT 1 FROM muted_topics m WHERE m.owner_id=r.owner_id AND instr(lower(v.content),m.normalized_topic)>0) ORDER BY v.created_at,v.memory_id`).all(owner);
+    const rows = this.database.prepare(`SELECT v.memory_id AS id,v.content,v.category,v.importance,v.created_at AS createdAt,v.updated_at AS updatedAt,r.status,r.deletion_requested_at AS deletionRequestedAt,r.deleted_at AS deletedAt,r.retention_expires_at AS retentionExpiresAt FROM memory_records r JOIN memory_versions v ON v.owner_id=r.owner_id AND v.memory_id=r.memory_id AND v.version_id=r.current_version_id WHERE r.owner_id=? AND r.status='active' AND NOT EXISTS (SELECT 1 FROM muted_topics m WHERE m.owner_id=r.owner_id AND instr(lower(v.content),m.normalized_topic)>0) ORDER BY v.created_at,v.memory_id`).all(owner);
+    const muted = this.listMutedTopics(owner);
+    if (!muted.length) return rows;
+    return rows.filter((row) => !muted.some((topic) => isTopicFuzzyMatch(row.content, topic)));
   }
 
   listMutedTopics(owner) {
@@ -144,15 +181,31 @@ export class MemoryRepository {
     this.database.prepare("INSERT OR IGNORE INTO muted_topics(owner_id,topic,normalized_topic,muted_at) VALUES(?,?,?,?)")
       .run(owner, topic.trim(), normalized, now);
     const rows = this.database.prepare("SELECT r.memory_id,v.content FROM memory_records r JOIN memory_versions v ON v.owner_id=r.owner_id AND v.memory_id=r.memory_id AND v.version_id=r.current_version_id WHERE r.owner_id=? AND r.status='active'").all(owner);
-    for (const row of rows) if (row.content.toLocaleLowerCase().includes(normalized)) this.database.prepare("UPDATE memory_records SET status='disputed' WHERE owner_id=? AND memory_id=?").run(owner, row.memory_id);
+    for (const row of rows) if (isTopicFuzzyMatch(row.content, normalized)) this.database.prepare("UPDATE memory_records SET status='disputed' WHERE owner_id=? AND memory_id=?").run(owner, row.memory_id);
     const tables = new Set(this.database.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row) => row.name));
-    if (tables.has("cognitive_goals")) this.database.prepare("UPDATE cognitive_goals SET status='completed',progress=100,updated_at=? WHERE owner_id=? AND status IN ('active','paused') AND lower(title || ' ' || description) LIKE ?")
-      .run(now, owner, `%${normalized}%`);
-    if (tables.has("cognitive_curiosity_proposals")) this.database.prepare("UPDATE cognitive_curiosity_proposals SET status='suppressed' WHERE owner_id=? AND status IN ('proposed','accepted') AND lower(question || ' ' || knowledge_gap) LIKE ?")
-      .run(owner, `%${normalized}%`);
+    if (tables.has("cognitive_goals")) {
+      const goals = this.database.prepare("SELECT goal_id,title,description FROM cognitive_goals WHERE owner_id=? AND status IN ('active','paused')").all(owner);
+      for (const g of goals) {
+        if (isTopicFuzzyMatch(`${g.title} ${g.description}`, normalized)) {
+          this.database.prepare("UPDATE cognitive_goals SET status='completed',progress=100,updated_at=? WHERE owner_id=? AND goal_id=?").run(now, owner, g.goal_id);
+        }
+      }
+    }
+    if (tables.has("cognitive_curiosity_proposals")) {
+      const proposals = this.database.prepare("SELECT curiosity_id,question,knowledge_gap FROM cognitive_curiosity_proposals WHERE owner_id=? AND status IN ('proposed','accepted')").all(owner);
+      for (const p of proposals) {
+        if (isTopicFuzzyMatch(`${p.question} ${p.knowledge_gap}`, normalized)) {
+          this.database.prepare("UPDATE cognitive_curiosity_proposals SET status='suppressed' WHERE owner_id=? AND curiosity_id=?").run(owner, p.curiosity_id);
+        }
+      }
+    }
     if (tables.has("proactive_dispatches")) {
-      this.database.prepare("UPDATE proactive_dispatches SET status='failed',delivery_status='cancelled',last_error_code='topic_muted',updated_at=? WHERE owner_key=? AND status='pending' AND instr(lower(content),?)>0")
-        .run(now, owner, normalized);
+      const dispatches = this.database.prepare("SELECT dispatch_id,content FROM proactive_dispatches WHERE owner_key=? AND status='pending'").all(owner);
+      for (const d of dispatches) {
+        if (isTopicFuzzyMatch(d.content, normalized)) {
+          this.database.prepare("UPDATE proactive_dispatches SET status='failed',delivery_status='cancelled',last_error_code='topic_muted',updated_at=? WHERE owner_key=? AND dispatch_id=?").run(now, owner, d.dispatch_id);
+        }
+      }
     }
   }
 
